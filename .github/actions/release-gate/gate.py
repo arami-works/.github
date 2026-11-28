@@ -8,7 +8,8 @@ on main; `ci / gate` not green on the SHA; no develop deploy in the SHA's first-
 history, 100 commits back at most (a deploy is a workflow_dispatch run of
 release-candidate.yml on the default branch at that commit with a successful
 `develop-status` job; commit statuses are never read); code differs from the newest such
-commit (the tested commit) beyond version fields, CHANGELOG.md and .changeset/;
+commit (the tested commit) beyond version fields, CHANGELOG.md, .changeset/ and openwiki/
+(wiki merges land after every push and ship nowhere);
 (--require-e2e) the tested commit has no run with a successful `e2e-status` job.
 Every failure message ends in `press the release button first`.
 """
@@ -38,17 +39,30 @@ VERSION_FILES = {
 
 
 def gh_api(path):
-    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["gh", "api", path], capture_output=True, text=True, check=True
+    ).stdout
     return json.loads(out)
 
 
 def git(cwd, *args, check=True):
-    return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=check)
+    return subprocess.run(
+        ["git", "-C", cwd, *args], capture_output=True, text=True, check=check
+    )
 
 
 def on_main(cwd, sha):
-    base = "origin/main" if git(cwd, "rev-parse", "--verify", "-q", "origin/main", check=False).returncode == 0 else "main"
-    return git(cwd, "merge-base", "--is-ancestor", sha, base, check=False).returncode == 0
+    base = (
+        "origin/main"
+        if git(
+            cwd, "rev-parse", "--verify", "-q", "origin/main", check=False
+        ).returncode
+        == 0
+        else "main"
+    )
+    return (
+        git(cwd, "merge-base", "--is-ancestor", sha, base, check=False).returncode == 0
+    )
 
 
 class UnverifiedDeploys(Exception):
@@ -88,18 +102,28 @@ class Deploys:
 
     def jobs(self, run_id):
         if run_id not in self._jobs:
-            out = self._get(f"repos/{self.repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+            out = self._get(
+                f"repos/{self.repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+            )
             self._jobs[run_id] = out.get("jobs", [])
         return self._jobs[run_id]
 
     def runs(self, sha):
         branch = self.default_branch()
         q = urllib.parse.urlencode(
-            {"head_sha": sha, "event": "workflow_dispatch", "branch": branch, "per_page": 100}
+            {
+                "head_sha": sha,
+                "event": "workflow_dispatch",
+                "branch": branch,
+                "per_page": 100,
+            }
         )
-        out = self._get(f"repos/{self.repo}/actions/workflows/{RELEASE_WORKFLOW_FILE}/runs?{q}")
+        out = self._get(
+            f"repos/{self.repo}/actions/workflows/{RELEASE_WORKFLOW_FILE}/runs?{q}"
+        )
         runs = [
-            r for r in out.get("workflow_runs", [])
+            r
+            for r in out.get("workflow_runs", [])
             if r.get("event") == "workflow_dispatch"
             and run_path(r) == RELEASE_WORKFLOW
             and r.get("head_sha") == sha
@@ -111,20 +135,26 @@ class Deploys:
         """True when a qualifying run on sha has a successful job named `... / <job_suffix>`."""
         for run in self.runs(sha):
             for job in self.jobs(run.get("id")):
-                if (job.get("name") or "").endswith(f"/ {job_suffix}") and job.get("conclusion") == "success":
+                if (job.get("name") or "").endswith(f"/ {job_suffix}") and job.get(
+                    "conclusion"
+                ) == "success":
                     return True
         return False
 
 
 def tested_commit(deploys, cwd, sha):
     """Newest commit in sha's first-parent history (sha included) deployed to develop."""
-    commits = git(cwd, "rev-list", "--first-parent", "-n", str(SEARCH_DEPTH), sha).stdout.split()
+    commits = git(
+        cwd, "rev-list", "--first-parent", "-n", str(SEARCH_DEPTH), sha
+    ).stdout.split()
     for c in commits:
         try:
             if deploys.succeeded(c, DEVELOP_JOB):
                 return c
         except UnverifiedDeploys as e:
-            raise UnverifiedDeploys(f"could not verify develop deploys on {c[:7]}") from e
+            raise UnverifiedDeploys(
+                f"could not verify develop deploys on {c[:7]}"
+            ) from e
     return None
 
 
@@ -178,14 +208,26 @@ def version_only(cwd, tested, sha, path, version):
 
 def code_differs(cwd, tested, sha, version):
     out = git(
-        cwd, "diff", "--no-renames", "--name-status", "-z", "--no-ext-diff", "--no-textconv",
-        "--no-color", tested, sha,
+        cwd,
+        "diff",
+        "--no-renames",
+        "--name-status",
+        "-z",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        tested,
+        sha,
     ).stdout
     parts = out.split("\0")
     for status, path in zip(parts[0::2], parts[1::2]):
-        if path == "CHANGELOG.md" or path.startswith(".changeset/"):
+        if path == "CHANGELOG.md" or path.startswith((".changeset/", "openwiki/")):
             continue
-        if path in VERSION_FILES and status == "M" and version_only(cwd, tested, sha, path, version):
+        if (
+            path in VERSION_FILES
+            and status == "M"
+            and version_only(cwd, tested, sha, path, version)
+        ):
             continue
         return True
     return False
@@ -203,7 +245,11 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
 
     q = urllib.parse.urlencode({"check_name": CI_CHECK})
     runs = api(f"repos/{repo}/commits/{sha}/check-runs?{q}").get("check_runs", [])
-    runs = [r for r in runs if r.get("name") == CI_CHECK and (r.get("app") or {}).get("id") == CI_APP_ID]
+    runs = [
+        r
+        for r in runs
+        if r.get("name") == CI_CHECK and (r.get("app") or {}).get("id") == CI_APP_ID
+    ]
     latest = max(runs, key=lambda r: r.get("id", 0), default=None)
     if not latest or latest.get("conclusion") != "success":
         return fail(f"`{CI_CHECK}` is not green on {sha}: {HINT}")

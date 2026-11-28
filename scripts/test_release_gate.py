@@ -15,7 +15,13 @@ import urllib.parse
 import unittest
 from pathlib import Path
 
-GATE = Path(__file__).resolve().parent.parent / ".github" / "actions" / "release-gate" / "gate.py"
+GATE = (
+    Path(__file__).resolve().parent.parent
+    / ".github"
+    / "actions"
+    / "release-gate"
+    / "gate.py"
+)
 spec = importlib.util.spec_from_file_location("gate", GATE)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
@@ -34,7 +40,14 @@ class ReleaseGateTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.repo = self._tmp.name
         self.paths = []
-        self.check_runs = [{"id": 1, "name": "ci / gate", "conclusion": "success", "app": {"id": 15368}}]
+        self.check_runs = [
+            {
+                "id": 1,
+                "name": "ci / gate",
+                "conclusion": "success",
+                "app": {"id": 15368},
+            }
+        ]
         self.runs = []
         self.jobs = {}
         self.api_error = False
@@ -59,21 +72,46 @@ class ReleaseGateTest(unittest.TestCase):
         self.write_versions(version, "1.0.0", "1.0.0")
         self.commit("bump")
 
-    def deploy(self, sha, state="success", created_at="2026-01-01T00:00:00Z", job="develop-status", **run):
+    def deploy(
+        self,
+        sha,
+        state="success",
+        created_at="2026-01-01T00:00:00Z",
+        job="develop-status",
+        **run,
+    ):
         """A release-button run on sha whose cd job `job` ended `state` (latest attempt)."""
         rid = 1000 + len(self.runs)
-        self.runs.append({
-            "id": rid, "event": "workflow_dispatch", "head_branch": self.default_branch,
-            "path": ".github/workflows/release-candidate.yml", "head_sha": sha,
-            "conclusion": "success", "created_at": created_at, **run,
-        })
+        self.runs.append(
+            {
+                "id": rid,
+                "event": "workflow_dispatch",
+                "head_branch": self.default_branch,
+                "path": ".github/workflows/release-candidate.yml",
+                "head_sha": sha,
+                "conclusion": "success",
+                "created_at": created_at,
+                **run,
+            }
+        )
         self.jobs[rid] = [{"name": f"cd / {job}", "conclusion": state}]
         return rid
 
     def git(self, *args):
         return subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", self.repo, *args],
-            check=True, capture_output=True, text=True,
+            [
+                "git",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-C",
+                self.repo,
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.strip()
 
     def write(self, name, text):
@@ -97,12 +135,20 @@ class ReleaseGateTest(unittest.TestCase):
         if "/statuses" in path:
             self.status_reads.append(path)
             return []
-        m = re.fullmatch(r"repos/o/r/actions/workflows/release-candidate\.yml/runs\?(.*)", path)
+        m = re.fullmatch(
+            r"repos/o/r/actions/workflows/release-candidate\.yml/runs\?(.*)", path
+        )
         if m:
             q = urllib.parse.parse_qs(m.group(1))
             sha = q["head_sha"][0]
-            assert q["event"] == ["workflow_dispatch"] and q["branch"] == [self.default_branch], q
-            return {"workflow_runs": [r for r in self.runs if r["head_sha"] == sha or self.loose_runs]}
+            assert q["event"] == ["workflow_dispatch"] and q["branch"] == [
+                self.default_branch
+            ], q
+            return {
+                "workflow_runs": [
+                    r for r in self.runs if r["head_sha"] == sha or self.loose_runs
+                ]
+            }
         m = re.fullmatch(r"repos/o/r/actions/runs/([0-9]+)/jobs\?(.*)", path)
         if m:
             assert "filter=latest" in m.group(2), path
@@ -115,7 +161,12 @@ class ReleaseGateTest(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             code = gate.check(
-                sha or self.sha(), "1.2.3", require_e2e, self.api, cwd=self.repo, repo="o/r",
+                sha or self.sha(),
+                "1.2.3",
+                require_e2e,
+                self.api,
+                cwd=self.repo,
+                repo="o/r",
             )
         return code, err.getvalue()
 
@@ -132,20 +183,29 @@ class ReleaseGateTest(unittest.TestCase):
         self.commit("dep")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_lockfile_dependency_version_bump_fails(self):
         self.write_versions("1.2.3", "1.0.0", "9.9.9")
         self.commit("lock dep")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_version_other_than_release_fails(self):
         self.bump("1.2.4")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_bool_to_int_change_fails(self):
         self.bump()
@@ -153,22 +213,34 @@ class ReleaseGateTest(unittest.TestCase):
         self.commit("tablet")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_int_to_float_change_fails(self):
         self.bump()
-        self.write("package.json", (PKG % ("1.2.3", "1.0.0")).replace('"retries": 1', '"retries": 1.0'))
+        self.write(
+            "package.json",
+            (PKG % ("1.2.3", "1.0.0")).replace('"retries": 1', '"retries": 1.0'),
+        )
         self.commit("retries")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_source_change_fails(self):
         self.write("src.js", "two\n")
         self.commit("code")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_rename_into_changeset_fails(self):
         os.makedirs(os.path.join(self.repo, ".changeset"))
@@ -176,8 +248,10 @@ class ReleaseGateTest(unittest.TestCase):
         self.commit("hide")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
-
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_changelog_and_changeset_ignored(self):
         self.write("CHANGELOG.md", "# log\nmore\n")
@@ -186,6 +260,19 @@ class ReleaseGateTest(unittest.TestCase):
         code, err = self.run_gate()
         self.assertEqual(code, 0, err)
 
+    def test_openwiki_merge_after_deploy_ignored(self):
+        self.write("openwiki/index.md", "# wiki\n")
+        self.write("openwiki/.last-update.json", "{}\n")
+        self.commit("docs: update OpenWiki")
+        self.bump()
+        code, err = self.run_gate()
+        self.assertEqual(code, 0, err)
+
+    def test_path_starting_with_openwiki_outside_the_folder_counts(self):
+        self.write("openwiki.js", "code\n")
+        self.commit("code")
+        code, err = self.run_gate()
+        self.assertEqual(code, 1)
 
     def test_not_on_main_fails(self):
         self.git("checkout", "-q", "-b", "side")
@@ -211,7 +298,10 @@ class ReleaseGateTest(unittest.TestCase):
         self.runs.clear()
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"no develop deploy before {self.sha()[:7]}: press the release button first", err)
+        self.assertIn(
+            f"no develop deploy before {self.sha()[:7]}: press the release button first",
+            err,
+        )
 
     def test_develop_deploy_beyond_100_commits_fails(self):
         for i in range(100):
@@ -233,14 +323,20 @@ class ReleaseGateTest(unittest.TestCase):
         self.commit("more code")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {second[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {second[:7]}: press the release button first",
+            err,
+        )
 
     def test_code_after_develop_deploy_fails(self):
         self.write("src.js", "two\n")
         self.commit("code")
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first", err)
+        self.assertIn(
+            f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
+            err,
+        )
 
     def test_version_only_after_develop_deploy_passes(self):
         self.bump()
@@ -250,13 +346,14 @@ class ReleaseGateTest(unittest.TestCase):
         code, err = self.run_gate()
         self.assertEqual(code, 0, err)
 
-
     def test_missing_e2e_on_tested_commit_fails(self):
         self.bump()
         code, err = self.run_gate(require_e2e=True)
         self.assertEqual(code, 1)
-        self.assertIn(f"{self.dev_sha[:7]} has no green develop e2e: press the release button first", err)
-
+        self.assertIn(
+            f"{self.dev_sha[:7]} has no green develop e2e: press the release button first",
+            err,
+        )
 
     def test_second_parent_develop_status_ignored(self):
         self.runs.clear()
@@ -280,12 +377,10 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(f"{second[:7]} has no green develop e2e", err)
 
-
     def assert_no_develop_deploy(self):
         code, err = self.run_gate()
         self.assertEqual(code, 1)
         self.assertIn("no develop deploy before", err)
-
 
     def test_e2e_job_on_tested_commit_passes(self):
         self.bump()
@@ -298,7 +393,10 @@ class ReleaseGateTest(unittest.TestCase):
         self.e2e("failure")
         code, err = self.run_gate(require_e2e=True)
         self.assertEqual(code, 1)
-        self.assertIn(f"{self.dev_sha[:7]} has no green develop e2e: press the release button first", err)
+        self.assertIn(
+            f"{self.dev_sha[:7]} has no green develop e2e: press the release button first",
+            err,
+        )
 
     def test_e2e_job_not_required_without_flag(self):
         self.bump()
@@ -318,13 +416,18 @@ class ReleaseGateTest(unittest.TestCase):
 
     def test_path_with_ref_suffix_counts(self):
         self.runs.clear()
-        self.deploy(self.dev_sha, path=".github/workflows/release-candidate.yml@refs/heads/main")
+        self.deploy(
+            self.dev_sha, path=".github/workflows/release-candidate.yml@refs/heads/main"
+        )
         code, err = self.run_gate()
         self.assertEqual(code, 0, err)
 
     def test_path_lookalikes_ignored(self):
-        for path in (".github/workflows/release-candidate.yml.bak", ".github/workflows/release-candidate.yml2",
-                     ".github/workflows/release-candidate.yml@"[:-1] + "x"):
+        for path in (
+            ".github/workflows/release-candidate.yml.bak",
+            ".github/workflows/release-candidate.yml2",
+            ".github/workflows/release-candidate.yml@"[:-1] + "x",
+        ):
             self.runs.clear()
             self.deploy(self.dev_sha, path=path)
             self.assert_no_develop_deploy()
@@ -384,7 +487,10 @@ class ReleaseGateTest(unittest.TestCase):
         self.api_error = True
         code, err = self.run_gate()
         self.assertEqual(code, 1)
-        self.assertIn(f"could not verify develop deploys on {self.sha()[:7]}: press the release button first", err)
+        self.assertIn(
+            f"could not verify develop deploys on {self.sha()[:7]}: press the release button first",
+            err,
+        )
 
     def test_forged_status_has_no_effect(self):
         self.runs.clear()

@@ -77,7 +77,7 @@ class SyncSecretsTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
         gh_calls = [line for line in self.log_lines() if line.startswith("gh ")]
-        self.assertEqual(gh_calls, ["gh secret set EXPO_TOKEN --repo cheunjm/arami"])
+        self.assertEqual(gh_calls, ["gh secret set EXPO_TOKEN --repo arami-works/arami"])
         self.assertIn(
             f"stdin {SECRET_VALUE}:op://Openclaw/expo/token", self.log_lines()
         )
@@ -131,8 +131,8 @@ class SyncSecretsTest(unittest.TestCase):
         self.assertEqual(
             gh_calls,
             [
-                "gh secret set DOPPLER_TOKEN --repo cheunjm/starlog --env develop",
-                "gh variable set VERCEL_ORG_ID --repo cheunjm/starlog",
+                "gh secret set DOPPLER_TOKEN --repo arami-works/starlog --env develop",
+                "gh variable set VERCEL_ORG_ID --repo arami-works/starlog",
             ],
         )
         self.assertIn("DOPPLER_TOKEN starlog develop set", result.stdout)

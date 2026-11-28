@@ -29,7 +29,7 @@ name: Checks
 #     contents: read
 #   jobs:
 #     ci:
-#       uses: cheunjm/.github/.github/workflows/ci.yml@v1
+#       uses: arami-works/.github/.github/workflows/ci.yml@v1
 #       secrets: inherit
 #       with:
 #         preset: node

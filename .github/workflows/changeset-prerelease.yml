@@ -14,7 +14,7 @@ name: Changeset
 #           options: [enter-dev, enter-rc, release-stable]
 #   jobs:
 #     prerelease:
-#       uses: cheunjm/.github/.github/workflows/changeset-prerelease.yml@main
+#       uses: arami-works/.github/.github/workflows/changeset-prerelease.yml@main
 #       with:
 #         phase: ${{ inputs.phase }}
 #       permissions:

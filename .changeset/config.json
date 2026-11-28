@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
-  "changelog": ["@changesets/changelog-github", { "repo": "cheunjm/.github" }],
+  "changelog": ["@changesets/changelog-github", { "repo": "arami-works/.github" }],
   "commit": false,
   "fixed": [],
   "linked": [],

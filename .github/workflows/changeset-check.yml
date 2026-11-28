@@ -14,7 +14,7 @@ name: Changeset
 #       types: [opened, synchronize, reopened, ready_for_review]
 #   jobs:
 #     changeset:
-#       uses: cheunjm/.github/.github/workflows/changeset-check.yml@main
+#       uses: arami-works/.github/.github/workflows/changeset-check.yml@main
 #       permissions:
 #         contents: read
 
@@ -36,7 +36,7 @@ on:
         type: string
         default: ""
       scripts_ref:
-        description: "Ref of cheunjm/.github to fetch the guard scripts from (tag, branch or SHA). Default v1."
+        description: "Ref of arami-works/.github to fetch the guard scripts from (tag, branch or SHA). Default v1."
         required: false
         type: string
         default: "v1"
@@ -69,7 +69,7 @@ jobs:
           # needs its own changeset.
           git fetch --no-tags origin "$BASE_REF"
           if [ ! -f .changeset/config.json ]; then
-            echo "::error::No .changeset/config.json in this repo. Add changesets (see the changeset-* rows in the cheunjm/.github docs)."
+            echo "::error::No .changeset/config.json in this repo. Add changesets (see the changeset-* rows in the arami-works/.github docs)."
             exit 1
           fi
           added=$(git diff --name-only --diff-filter=A "origin/$BASE_REF...HEAD" \
@@ -102,10 +102,10 @@ jobs:
           MIGRATION_PATHS: ${{ inputs.migration_paths }}
           SCRIPTS_REF: ${{ inputs.scripts_ref }}
         run: |
-          # The script lives in cheunjm/.github (public), at `scripts_ref` (default v1).
+          # The script lives in arami-works/.github (public), at `scripts_ref` (default v1).
           dir="$(mktemp -d "$RUNNER_TEMP/cheunjm-github.XXXXXX")"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/cheunjm/.github "$SCRIPTS_REF"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
           git -C "$dir" checkout -q FETCH_HEAD
           base="$(git merge-base "origin/$BASE_REF" HEAD)"
           python3 "$dir/scripts/contract_check.py" changeset --base "$base" --head HEAD --paths "$MIGRATION_PATHS"

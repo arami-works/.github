@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   cut:
-    uses: cheunjm/.github/.github/workflows/release-candidate.yml@v1
+    uses: arami-works/.github/.github/workflows/release-candidate.yml@v1
     permissions:
       contents: write
       checks: read
@@ -52,7 +52,7 @@ jobs:
 
   cd:
     needs: cut
-    uses: cheunjm/.github/.github/workflows/cd.yml@v1
+    uses: arami-works/.github/.github/workflows/cd.yml@v1
     permissions:
       contents: read
       statuses: write

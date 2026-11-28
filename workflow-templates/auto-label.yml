@@ -1,5 +1,5 @@
 # TEMPLATE — not a live workflow here. Copy to .github/workflows/ in a new repo.
-# Calls the reusable auto-label workflow in cheunjm/.github. Needs the
+# Calls the reusable auto-label workflow in arami-works/.github. Needs the
 # decision-log label and pairs with dispatch-decision-log.yml.
 name: Labels
 on:
@@ -10,6 +10,6 @@ jobs:
   labels:
     permissions:
       pull-requests: write
-    uses: cheunjm/.github/.github/workflows/auto-label.yml@main
+    uses: arami-works/.github/.github/workflows/auto-label.yml@main
     with:
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}

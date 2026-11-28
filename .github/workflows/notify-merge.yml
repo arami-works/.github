@@ -42,7 +42,7 @@ jobs:
           esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
           # The shared Slack post layout (agents/scripts/slack_format.py in
-          # cheunjm/dotfiles, standard in cheunjm/conventions
+          # cheunjm/dotfiles, standard in arami-works/conventions
           # architecture/slack-message-format.md): "<icon> [<topic>]", the outcome,
           # bullets, a link. Written by hand because this runs on GitHub and cannot
           # import that script. The topic is the repo name.

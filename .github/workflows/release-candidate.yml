@@ -24,7 +24,7 @@ name: Release candidate
 #     contents: read
 #   jobs:
 #     cut:
-#       uses: cheunjm/.github/.github/workflows/release-candidate.yml@v1
+#       uses: arami-works/.github/.github/workflows/release-candidate.yml@v1
 #       permissions:
 #         contents: read
 #         checks: read

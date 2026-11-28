@@ -1,6 +1,6 @@
 name: Wiki
 
-# Thin caller for cheunjm/.github's reusable OpenWiki workflow. Weekly update plus manual
+# Thin caller for arami-works/.github's reusable OpenWiki workflow. Weekly update plus manual
 # dispatch. First run: Actions > OpenWiki Update > Run workflow with init checked; that opens
 # a setup PR for review and never merges. Stagger the cron minute/hour per repo so the shared
 # self-hosted runner does not queue every repo at once.
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   wiki:
-    uses: cheunjm/.github/.github/workflows/openwiki-update.yml@main
+    uses: arami-works/.github/.github/workflows/openwiki-update.yml@main
     with:
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
       model_id: gpt-6.1-sol

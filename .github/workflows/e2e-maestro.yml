@@ -336,13 +336,24 @@ jobs:
       - name: Read app id
         if: inputs.app-artifact != ''
         run: |
-          tool="${ANDROID_HOME:-}/cmdline-tools/latest/bin/apkanalyzer"
-          if [ ! -x "$tool" ]; then
-            tool=$(command -v apkanalyzer || true)
-          fi
+          # aapt2 reads the binary manifest directly; apkanalyzer re-parses it as XML and
+          # fails on some Expo manifests ("Element type meta-data must be followed by ...").
           app_id=""
-          if [ -n "$tool" ]; then
-            app_id=$("$tool" manifest application-id "$E2E_APK" || true)
+          aapt2=""
+          if [ -d "${ANDROID_HOME:-}/build-tools" ]; then
+            latest=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort -V | tail -1)
+            [ -n "$latest" ] && [ -x "$ANDROID_HOME/build-tools/$latest/aapt2" ] && aapt2="$ANDROID_HOME/build-tools/$latest/aapt2"
+          fi
+          [ -n "$aapt2" ] || aapt2=$(command -v aapt2 || true)
+          if [ -n "$aapt2" ]; then
+            app_id=$("$aapt2" dump packagename "$E2E_APK" || true)
+          fi
+          if [ -z "$app_id" ]; then
+            tool="${ANDROID_HOME:-}/cmdline-tools/latest/bin/apkanalyzer"
+            [ -x "$tool" ] || tool=$(command -v apkanalyzer || true)
+            if [ -n "$tool" ]; then
+              app_id=$("$tool" manifest application-id "$E2E_APK" || true)
+            fi
           fi
           if [ -z "$app_id" ]; then
             echo "::error::cannot read the application id of $E2E_APK"

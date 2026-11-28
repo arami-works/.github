@@ -44,12 +44,17 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 EAS_ENVIRONMENT = {"develop": "preview", "master": "production"}
 FIREBASE_TOOLS = "firebase-tools@15.8.0"
 PLATFORMS = ("android", "ios")
+# Network-only steps that are safe to repeat (eas upload, Firebase distribute) get this many
+# retries, RETRY_PAUSE_SECONDS apart, so a blip does not throw away a 30-minute build.
+NETWORK_RETRIES = 2
+RETRY_PAUSE_SECONDS = 30
 
 
 class AppError(Exception):
@@ -80,6 +85,7 @@ class Step:
     capture_url: bool = False  # keep the Expo link `eas upload` prints
     notes_for: str = ""  # Firebase release notes get the Expo link of this upload step
     output: str = ""  # file the step writes; its directory is created first
+    retries: int = 0  # extra attempts after a non-zero exit (idempotent network steps only)
 
 
 # --- eas.json -------------------------------------------------------------------------
@@ -225,6 +231,7 @@ def _build_and_upload(
                 "--non-interactive",
             ],
             capture_url=True,
+            retries=NETWORK_RETRIES,
         ),
     ]
 
@@ -331,6 +338,7 @@ def plan_platform(
                                 cfg.message,
                             ],
                             notes_for=f"upload {target_name}",
+                            retries=NETWORK_RETRIES,
                         )
                     )
 
@@ -405,7 +413,15 @@ def format_modes(modes: dict) -> str:
 
 
 def run_platforms(
-    cfg: Config, eas: dict, platforms: list, fingerprints, list_builds, runner, log, modes: dict | None = None
+    cfg: Config,
+    eas: dict,
+    platforms: list,
+    fingerprints,
+    list_builds,
+    runner,
+    log,
+    modes: dict | None = None,
+    pause=time.sleep,
 ) -> list:
     """Run every platform; a failure stops that platform only. Returns the failed ones.
     fingerprints(platform) -> (this environment's hash, the other environment's hash);
@@ -434,11 +450,16 @@ def run_platforms(
                     continue
                 if step.notes_for and urls.get(step.notes_for):
                     step.argv[-1] = f"{step.argv[-1]} {urls[step.notes_for]}"
-                code = runner(step)
-                if isinstance(code, tuple):
-                    code, url = code
-                    if url:
-                        urls[step.name] = url
+                for attempt in range(step.retries + 1):
+                    code = runner(step)
+                    if isinstance(code, tuple):
+                        code, url = code
+                        if url:
+                            urls[step.name] = url
+                    if not code or attempt == step.retries:
+                        break
+                    log(f"::warning::{platform}: {step.name} failed (exit {code}), retrying in {RETRY_PAUSE_SECONDS}s")
+                    pause(RETRY_PAUSE_SECONDS)
                 if code:
                     log(f"::error::{platform}: {step.name} failed (exit {code})")
                     failed.append(platform)

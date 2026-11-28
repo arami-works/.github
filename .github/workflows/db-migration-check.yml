@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       scripts_ref:
-        description: "Ref of cheunjm/.github to fetch the guard scripts from (tag, branch or SHA). Default v1; the self-test passes the PR head."
+        description: "Ref of arami-works/.github to fetch the guard scripts from (tag, branch or SHA). Default v1; the self-test passes the PR head."
         required: false
         type: string
         default: "v1"
@@ -187,11 +187,11 @@ jobs:
         env:
           SCRIPTS_REF: ${{ inputs.scripts_ref }}
         run: |
-          # The scripts live in cheunjm/.github (public), at `scripts_ref` (default v1),
+          # The scripts live in arami-works/.github (public), at `scripts_ref` (default v1),
           # so callers carry no copy.
           dir="$(mktemp -d "$RUNNER_TEMP/cheunjm-github.XXXXXX")"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/cheunjm/.github "$SCRIPTS_REF"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
           git -C "$dir" checkout -q FETCH_HEAD
           echo "GUARD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
 

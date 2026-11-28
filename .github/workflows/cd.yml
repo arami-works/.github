@@ -53,11 +53,11 @@ name: CD
 #
 #   jobs:
 #     cut:
-#       uses: cheunjm/.github/.github/workflows/release-candidate.yml@v1
+#       uses: arami-works/.github/.github/workflows/release-candidate.yml@v1
 #       permissions: {contents: read, checks: read}
 #     cd:
 #       needs: cut
-#       uses: cheunjm/.github/.github/workflows/cd.yml@v1
+#       uses: arami-works/.github/.github/workflows/cd.yml@v1
 #       permissions: {contents: read, statuses: write, checks: read}
 #       secrets: inherit
 #       with:
@@ -158,7 +158,7 @@ on:
         type: string
         default: ""
       scripts_ref:
-        description: "Ref of cheunjm/.github to fetch scripts/cd_*.py from. Default v1; the self-test passes the PR head"
+        description: "Ref of arami-works/.github to fetch scripts/cd_*.py from. Default v1; the self-test passes the PR head"
         type: string
         default: "v1"
       working_directory:
@@ -246,11 +246,11 @@ jobs:
         env:
           SCRIPTS_REF: ${{ inputs.scripts_ref }}
         run: |
-          # scripts/ lives in cheunjm/.github (public) at scripts_ref, so callers carry no copy.
+          # scripts/ lives in arami-works/.github (public) at scripts_ref, so callers carry no copy.
           dir="$RUNNER_TEMP/cheunjm-github"
           rm -rf "$dir"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/cheunjm/.github "$SCRIPTS_REF"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
           git -C "$dir" checkout -q FETCH_HEAD
           echo "CD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
 
@@ -416,7 +416,7 @@ jobs:
           dir="$RUNNER_TEMP/cheunjm-github"
           rm -rf "$dir"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/cheunjm/.github "$SCRIPTS_REF"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
           git -C "$dir" checkout -q FETCH_HEAD
           echo "CD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
 
@@ -528,7 +528,7 @@ jobs:
           dir="$RUNNER_TEMP/cheunjm-github"
           rm -rf "$dir"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/cheunjm/.github "$SCRIPTS_REF"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
           git -C "$dir" checkout -q FETCH_HEAD
           echo "CD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
 
@@ -636,7 +636,7 @@ jobs:
       - name: Acquire Studio slot
         id: lock
         if: runner.os == 'macOS' && !inputs.dry_run
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: acquire
 
@@ -674,7 +674,7 @@ jobs:
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
@@ -847,7 +847,7 @@ jobs:
     name: e2e
     needs: [plan, app, web]
     if: ${{ !failure() && !cancelled() && inputs.e2e && !inputs.dry_run && needs.plan.outputs.environment != '' }}
-    uses: cheunjm/.github/.github/workflows/e2e-maestro.yml@v1
+    uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v1
     secrets: inherit
     with:
       platforms: ${{ inputs.e2e_platforms }}

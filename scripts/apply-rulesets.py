@@ -102,7 +102,7 @@ def main() -> int:
         "--all", action="store_true", help="every repo with ruleset = true"
     )
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--owner", default="cheunjm")
+    parser.add_argument("--owner", default="arami-works")
     parser.add_argument(
         "--dry-run", action="store_true", help="print the payload; change nothing"
     )

@@ -168,7 +168,7 @@ jobs:
       - name: Acquire Studio slot
         id: lock
         if: runner.os == 'macOS' && inputs.studio-lock
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: acquire
 
@@ -568,7 +568,7 @@ jobs:
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
@@ -612,7 +612,7 @@ jobs:
       - name: Acquire Studio slot
         id: lock
         if: runner.os == 'macOS' && inputs.studio-lock
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: acquire
 
@@ -847,7 +847,7 @@ jobs:
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''
-        uses: cheunjm/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v1
         with:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}

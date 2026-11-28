@@ -1,6 +1,6 @@
 name: Decisions
 
-# Sends a merged `decision-log` PR to cheunjm/engineering-log as a
+# Sends a merged `decision-log` PR to arami-works/engineering-log as a
 # `new-decision` repository_dispatch. The receiving side is engineering-log's
 # receive-entry.yml.
 #
@@ -19,7 +19,7 @@ name: Decisions
 #   permissions: {}
 #   jobs:
 #     decisions:
-#       uses: cheunjm/.github/.github/workflows/decision-dispatch.yml@main
+#       uses: arami-works/.github/.github/workflows/decision-dispatch.yml@main
 #       secrets: inherit
 
 on:
@@ -112,5 +112,5 @@ jobs:
             }' > payload.json
 
           # gh exits non-zero on any non-2xx response, which fails the job.
-          gh api -X POST repos/cheunjm/engineering-log/dispatches --input payload.json
+          gh api -X POST repos/arami-works/engineering-log/dispatches --input payload.json
           echo "Dispatched successfully"

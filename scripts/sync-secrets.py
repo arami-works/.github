@@ -70,7 +70,7 @@ def set_value(target: Target, value: str, owner: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--owner", default="cheunjm")
+    parser.add_argument("--owner", default="arami-works")
     parser.add_argument("--repo", help="only this repo")
     parser.add_argument("--name", help="only this secret or variable name")
     parser.add_argument(

@@ -21,7 +21,7 @@ import json, os, sys
 data = sys.stdin.read() if not sys.stdin.isatty() else ""
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(json.dumps({"argv": sys.argv[1:], "stdin": data}) + "\\n")
-if sys.argv[1:3] == ["api", "repos/cheunjm/ui/rulesets"] and "-X" not in sys.argv:
+if sys.argv[1:3] == ["api", "repos/arami-works/ui/rulesets"] and "-X" not in sys.argv:
     print(os.environ.get("FAKE_RULESETS", "[]"))
 """
 
@@ -77,7 +77,7 @@ class ApplyRulesetsTest(unittest.TestCase):
         # refuses its direct merge, which fails unless the repo allows auto-merge.
         result = self.run_apply("--repo", "ui")
         self.assertEqual(result.returncode, 0, result.stderr)
-        patch = ["api", "-X", "PATCH", "repos/cheunjm/ui"]
+        patch = ["api", "-X", "PATCH", "repos/arami-works/ui"]
         patches = [c for c in self.calls() if c["argv"][:4] == patch]
         self.assertEqual(len(patches), 1)
         self.assertEqual(json.loads(patches[0]["stdin"]), {"allow_auto_merge": True})
@@ -108,7 +108,7 @@ class ApplyRulesetsTest(unittest.TestCase):
         writes = self.ruleset_writes()
         self.assertEqual(len(writes), 1)
         self.assertEqual(
-            writes[0]["argv"][:4], ["api", "-X", "POST", "repos/cheunjm/ui/rulesets"]
+            writes[0]["argv"][:4], ["api", "-X", "POST", "repos/arami-works/ui/rulesets"]
         )
         self.assertEqual(json.loads(writes[0]["stdin"])["name"], "default-branch")
 
@@ -121,7 +121,7 @@ class ApplyRulesetsTest(unittest.TestCase):
         writes = self.ruleset_writes()
         self.assertEqual(
             [w["argv"][:4] for w in writes],
-            [["api", "-X", "PUT", "repos/cheunjm/ui/rulesets/42"]],
+            [["api", "-X", "PUT", "repos/arami-works/ui/rulesets/42"]],
         )
 
     def test_all_skips_repos_without_ruleset(self) -> None:

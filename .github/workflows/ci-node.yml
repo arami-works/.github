@@ -22,7 +22,7 @@ name: CI
 #       types: [opened, synchronize, reopened, ready_for_review]
 #   jobs:
 #     ci:
-#       uses: cheunjm/.github/.github/workflows/ci-node.yml@main
+#       uses: arami-works/.github/.github/workflows/ci-node.yml@main
 #       permissions:
 #         contents: read
 #       secrets: inherit

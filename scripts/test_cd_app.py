@@ -554,6 +554,83 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(failed, ["android"])
         self.assertEqual(calls, ["build develop", "build develop", "upload develop"])
 
+    def run_android(self, runner, logs, pauses):
+        return cd_app.run_platforms(
+            cfg(),
+            EAS,
+            ["android"],
+            fingerprints=lambda p: (H, "other"),
+            list_builds=lambda p, h: [],
+            runner=runner,
+            log=logs.append,
+            pause=pauses.append,
+        )
+
+    def test_a_failed_upload_is_retried(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return (
+                1
+                if step.name == "upload develop" and calls.count("upload develop") == 1
+                else 0
+            )
+
+        self.assertEqual(self.run_android(runner, logs, pauses), [])
+        self.assertEqual(
+            calls[:3], ["build develop", "upload develop", "upload develop"]
+        )
+        self.assertEqual(pauses, [cd_app.RETRY_PAUSE_SECONDS])
+        self.assertTrue(
+            any("upload develop failed (exit 1), retrying" in line for line in logs)
+        )
+
+    def test_retries_are_bounded(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return 1 if step.name == "upload develop" else 0
+
+        self.assertEqual(self.run_android(runner, logs, pauses), ["android"])
+        self.assertEqual(calls.count("upload develop"), 1 + cd_app.NETWORK_RETRIES)
+        self.assertNotIn("firebase develop", calls)
+
+    def test_a_failed_build_is_not_retried(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return 1 if step.name == "build develop" else 0
+
+        self.assertEqual(self.run_android(runner, logs, pauses), ["android"])
+        self.assertEqual(calls, ["build develop"])
+        self.assertEqual(pauses, [])
+
+    def test_only_uploads_and_firebase_retry(self):
+        c = cfg(
+            environment="master",
+            store_submit=True,
+            firebase_groups="qa",
+            sideload_apk=True,
+        )
+        steps = cd_app.plan_platform(c, EAS, "android", H, [build()])
+        retried = {s.name for s in steps if s.retries}
+        self.assertEqual(
+            retried,
+            {s.name for s in steps if s.name.startswith(("upload ", "firebase "))},
+        )
+        self.assertTrue(any(n.startswith("upload ") for n in retried))
+        self.assertTrue(any(n.startswith("firebase ") for n in retried))
+        self.assertTrue(
+            all(
+                s.retries == 0
+                for s in steps
+                if s.name in ("ota", "submit") or s.name.startswith("build ")
+            )
+        )
+
 
 class SharedFingerprintTest(unittest.TestCase):
     """R15: builds carry no environment, so develop and master must not share a fingerprint."""

@@ -1,5 +1,13 @@
 # .github
 
+## 1.5.4
+
+### Patch Changes
+
+- [#181](https://github.com/arami-works/.github/pull/181) [`362f194`](https://github.com/arami-works/.github/commit/362f1947c6e9338c886db974fed491ab3549c205) Thanks [@cheunjm](https://github.com/cheunjm)! - The production gate ignores `openwiki/` changes between the develop-tested commit and the release tag, so a wiki merge after a release press no longer blocks production.
+
+- [#183](https://github.com/arami-works/.github/pull/183) [`90ccd7b`](https://github.com/arami-works/.github/commit/90ccd7b858092eab9e9f273cdd82e8b222efe5ff) Thanks [@cheunjm](https://github.com/cheunjm)! - Point every reusable workflow, action and script at arami-works/.github after the org move, and default the secret and ruleset scripts to the arami-works owner.
+
 ## 1.5.3
 
 ### Patch Changes

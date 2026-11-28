@@ -1,5 +1,11 @@
 # .github
 
+## 1.5.5
+
+### Patch Changes
+
+- [#184](https://github.com/arami-works/.github/pull/184) [`6d4ddb8`](https://github.com/arami-works/.github/commit/6d4ddb8d9827b963ba514fde4a7a629a3b305c7a) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e reads an installed APK's application id with `aapt2`, since `apkanalyzer` fails to parse some Expo manifests.
+
 ## 1.5.4
 
 ### Patch Changes

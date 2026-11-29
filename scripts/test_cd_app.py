@@ -331,13 +331,25 @@ class PlanTest(unittest.TestCase):
         )
         self.assertIn("store-signed", steps[2].note)
 
-    def test_master_android_without_apk_sends_the_aab(self):
+    def test_master_android_aab_still_sends_an_apk_to_firebase(self):
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
         steps = cd_app.plan_platform(c, EAS, "android", H, [])
         self.assertEqual(
-            names(steps), ["build master", "upload master", "firebase master"]
+            names(steps),
+            [
+                "build master",
+                "upload master",
+                "build master-apk",
+                "upload master-apk",
+                "firebase master-apk",
+            ],
         )
-        self.assertEqual(steps[2].argv[4], "/out/android/master.aab")
+        self.assertEqual(steps[4].argv[4], "/out/android/master-apk.apk")
+
+    def test_master_android_aab_without_firebase_builds_no_apk(self):
+        c = cfg(environment="master", message="v1.4.0")
+        steps = cd_app.plan_platform(c, EAS, "android", H, [])
+        self.assertEqual(names(steps), ["build master", "upload master"])
 
     def test_store_submit_on_develop_is_ignored(self):
         steps = cd_app.plan_platform(cfg(store_submit=True), EAS, "android", H, [])

@@ -18,7 +18,9 @@ Per platform, in this order:
      (`doppler run -- eas update --channel <env> --environment preview|production`), so
      existing installs update now; then always `eas build --local` (profile <env>) and
      `eas upload --fingerprint <hash>`; with --sideload-apk on Android also profile
-     <env>-apk; then distribute: Firebase App Distribution (--firebase-groups) and, on
+     <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
+     only ever gets an APK, the AAB only the store); then distribute: Firebase App
+     Distribution (--firebase-groups) and, on
      master, `eas submit` (--store-submit);
   4. with --e2e: the test build for this fingerprint (profile e2e-<env>: an Android APK or
      an iOS simulator build) is downloaded when EAS has one, else built and uploaded; an
@@ -277,7 +279,11 @@ def plan_platform(
         steps += _build_and_upload(env, profile, platform, main, hash_, cfg.asc_key)
 
         apk = ""
-        if cfg.sideload_apk and platform == "android":
+        # Firebase always gets an APK (an AAB cannot be installed from App Tester), so a
+        # store AAB release also builds <env>-apk when it distributes; the AAB only goes
+        # to the store.
+        want_apk = cfg.sideload_apk or (bool(cfg.firebase_groups) and ext != "apk")
+        if want_apk and platform == "android":
             apk_name = f"{env}-apk"
             apk = f"{out}/{apk_name}.apk"
             steps += _build_and_upload(
@@ -295,9 +301,9 @@ def plan_platform(
         if cfg.firebase_groups:
             target = ""
             if platform == "android":
-                # One installable build per release: the main APK, else the sideload APK, else the AAB.
+                # One installable build per release: the main APK, else <env>-apk.
                 target, target_name = (
-                    (main, env) if ext == "apk" or not apk else (apk, f"{env}-apk")
+                    (main, env) if ext == "apk" else (apk, f"{env}-apk")
                 )
             elif profile.get("distribution") == "store":
                 steps.append(

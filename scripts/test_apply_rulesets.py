@@ -32,6 +32,9 @@ MANIFEST = """
 
     [repos.arami]
     ruleset = false
+
+    [repos.clipsync]
+    owner = "cheunjm"
 """
 
 
@@ -108,7 +111,8 @@ class ApplyRulesetsTest(unittest.TestCase):
         writes = self.ruleset_writes()
         self.assertEqual(len(writes), 1)
         self.assertEqual(
-            writes[0]["argv"][:4], ["api", "-X", "POST", "repos/arami-works/ui/rulesets"]
+            writes[0]["argv"][:4],
+            ["api", "-X", "POST", "repos/arami-works/ui/rulesets"],
         )
         self.assertEqual(json.loads(writes[0]["stdin"])["name"], "default-branch")
 
@@ -122,6 +126,18 @@ class ApplyRulesetsTest(unittest.TestCase):
         self.assertEqual(
             [w["argv"][:4] for w in writes],
             [["api", "-X", "PUT", "repos/arami-works/ui/rulesets/42"]],
+        )
+
+    def test_owner_comes_from_the_repo_entry(self) -> None:
+        result = self.run_apply("--repo", "clipsync")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            ["api", "-X", "PATCH", "repos/cheunjm/clipsync"],
+            [c["argv"][:4] for c in self.calls()],
+        )
+        self.assertEqual(
+            [w["argv"][:4] for w in self.ruleset_writes()],
+            [["api", "-X", "POST", "repos/cheunjm/clipsync/rulesets"]],
         )
 
     def test_all_skips_repos_without_ruleset(self) -> None:

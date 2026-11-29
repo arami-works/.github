@@ -77,7 +77,9 @@ class SyncSecretsTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
         gh_calls = [line for line in self.log_lines() if line.startswith("gh ")]
-        self.assertEqual(gh_calls, ["gh secret set EXPO_TOKEN --repo arami-works/arami"])
+        self.assertEqual(
+            gh_calls, ["gh secret set EXPO_TOKEN --repo arami-works/arami"]
+        )
         self.assertIn(
             f"stdin {SECRET_VALUE}:op://Openclaw/expo/token", self.log_lines()
         )
@@ -85,6 +87,40 @@ class SyncSecretsTest(unittest.TestCase):
             self.assertNotIn(SECRET_VALUE, line)
         self.assertNotIn(SECRET_VALUE, result.stdout + result.stderr)
         self.assertIn("EXPO_TOKEN arami set", result.stdout)
+
+    def test_owner_comes_from_the_repo_entry(self) -> None:
+        # Personal repos stayed under cheunjm when the apps moved to arami-works.
+        result = self.run_sync("""
+            [repos.starlog]
+            [repos.clipsync]
+            owner = "cheunjm"
+            [[secret]]
+            name = "SLACK_BOT_TOKEN"
+            ref = "op://Openclaw/slack/token"
+            repos = ["starlog", "clipsync"]
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        gh_calls = [line for line in self.log_lines() if line.startswith("gh ")]
+        self.assertEqual(
+            gh_calls,
+            [
+                "gh secret set SLACK_BOT_TOKEN --repo arami-works/starlog",
+                "gh secret set SLACK_BOT_TOKEN --repo cheunjm/clipsync",
+            ],
+        )
+
+    def test_real_manifest_names_live_repos(self) -> None:
+        # The org move renamed arami to aramiclaw and ui to design.
+        import tomllib
+
+        manifest = SCRIPT.parent.parent / "secrets.manifest.toml"
+        repos = tomllib.loads(manifest.read_text())["repos"]
+        self.assertNotIn("arami", repos)
+        self.assertNotIn("ui", repos)
+        for name, cfg in repos.items():
+            self.assertIn(
+                cfg.get("owner", "arami-works"), ("arami-works", "cheunjm"), name
+            )
 
     def test_missing_ref_reported_and_exit_1(self) -> None:
         result = self.run_sync(

@@ -346,6 +346,34 @@ class PlanTest(unittest.TestCase):
         )
         self.assertEqual(steps[4].argv[4], "/out/android/master-apk.apk")
 
+    def test_master_internal_profile_is_preferred_over_apk(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+            "android": {"buildType": "apk"},
+        }
+        c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
+        steps = cd_app.plan_platform(c, eas, "android", H, [])
+        self.assertEqual(
+            names(steps),
+            [
+                "build master",
+                "upload master",
+                "build master-internal",
+                "upload master-internal",
+                "firebase master-internal",
+            ],
+        )
+        self.assertEqual(steps[4].argv[4], "/out/android/master-internal.apk")
+
+    def test_internal_profile_must_build_an_apk(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {"extends": "master"}
+        c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
+        with self.assertRaisesRegex(cd_app.AppError, "master-internal must set"):
+            cd_app.plan_platform(c, eas, "android", H, [])
+
     def test_master_android_aab_without_firebase_builds_no_apk(self):
         c = cfg(environment="master", message="v1.4.0")
         steps = cd_app.plan_platform(c, EAS, "android", H, [])

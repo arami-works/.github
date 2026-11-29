@@ -18,7 +18,7 @@ Per platform, in this order:
      (`doppler run -- eas update --channel <env> --environment preview|production`), so
      existing installs update now; then always `eas build --local` (profile <env>) and
      `eas upload --fingerprint <hash>`; with --sideload-apk on Android also profile
-     <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
+     <env>-internal, or the legacy <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
      only ever gets an APK, the AAB only the store); then distribute: Firebase App
      Distribution (--firebase-groups) and, on
      master, `eas submit` (--store-submit);
@@ -111,6 +111,13 @@ def resolve_profile(eas: dict, name: str, _seen: tuple = ()) -> dict:
         else:
             merged[key] = value
     return merged
+
+
+def internal_profile_name(eas: dict, env: str) -> str:
+    """The installable Android profile of <env>: <env>-internal, else the legacy <env>-apk."""
+    profiles = eas.get("build") or {}
+    legacy = f"{env}-apk"
+    return legacy if f"{env}-internal" not in profiles and legacy in profiles else f"{env}-internal"
 
 
 def artifact_ext(profile: dict, platform: str) -> str:
@@ -279,32 +286,30 @@ def plan_platform(
         steps += _build_and_upload(env, profile, platform, main, hash_, cfg.asc_key)
 
         apk = ""
+        apk_name = internal_profile_name(eas, env)
         # Firebase always gets an APK (an AAB cannot be installed from App Tester), so a
-        # store AAB release also builds <env>-apk when it distributes; the AAB only goes
-        # to the store.
+        # store AAB release also builds <env>-internal when it distributes; the AAB only
+        # goes to the store.
         want_apk = cfg.sideload_apk or (bool(cfg.firebase_groups) and ext != "apk")
         if want_apk and platform == "android":
-            apk_name = f"{env}-apk"
+            apk_profile = resolve_profile(eas, apk_name)
+            if artifact_ext(apk_profile, platform) != "apk":
+                raise AppError(
+                    f"eas.json build profile {apk_name} must set android.buildType apk"
+                )
             apk = f"{out}/{apk_name}.apk"
             steps += _build_and_upload(
-                apk_name,
-                resolve_profile(eas, apk_name),
-                platform,
-                apk,
-                hash_,
-                cfg.asc_key,
+                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key
             )
 
         if platform == "android":
-            run_apk, run_apk_name = (main, env) if ext == "apk" else (apk, f"{env}-apk")
+            run_apk, run_apk_name = (main, env) if ext == "apk" else (apk, apk_name)
 
         if cfg.firebase_groups:
             target = ""
             if platform == "android":
-                # One installable build per release: the main APK, else <env>-apk.
-                target, target_name = (
-                    (main, env) if ext == "apk" else (apk, f"{env}-apk")
-                )
+                # One installable build per release: the main APK, else <env>-internal.
+                target, target_name = (main, env) if ext == "apk" else (apk, apk_name)
             elif profile.get("distribution") == "store":
                 steps.append(
                     Step(

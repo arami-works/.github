@@ -280,7 +280,6 @@ class PlanTest(unittest.TestCase):
                 "build develop",
                 "build develop-apk",
                 "upload develop",
-                "upload develop-apk",
             ],
         )
         self.assertEqual(steps[1].argv[-1], "/out/android/develop-apk.apk")
@@ -305,7 +304,6 @@ class PlanTest(unittest.TestCase):
                 "firebase master-apk",
                 "submit",
                 "upload master",
-                "upload master-apk",
             ],
         )
         self.assertEqual(
@@ -341,7 +339,6 @@ class PlanTest(unittest.TestCase):
                 "build master-apk",
                 "firebase master-apk",
                 "upload master",
-                "upload master-apk",
             ],
         )
         self.assertEqual(steps[2].argv[4], "/out/android/master-apk.apk")
@@ -362,7 +359,6 @@ class PlanTest(unittest.TestCase):
                 "build master-internal",
                 "firebase master-internal",
                 "upload master",
-                "upload master-internal",
             ],
         )
         self.assertEqual(steps[2].argv[4], "/out/android/master-internal.apk")
@@ -449,7 +445,6 @@ class PlanTest(unittest.TestCase):
                 "build master",
                 "build master-apk",
                 "upload master",
-                "upload master-apk",
                 "copy master-apk for e2e",
             ],
         )

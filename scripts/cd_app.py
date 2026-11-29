@@ -311,8 +311,10 @@ def plan_platform(
                     f"eas.json build profile {apk_name} must set android.buildType apk"
                 )
             apk = f"{out}/{apk_name}.apk"
+            # Built for Firebase (and this run's e2e) only: no EAS upload, so a release uses
+            # one upload of the EAS plan's quota, not two. EAS keeps the <env> build.
             steps += _build_and_upload(
-                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key, deferred
+                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key, []
             )
 
         if platform == "android":

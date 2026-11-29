@@ -395,7 +395,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Problem:** Porting Android to the Studio (D33) with one `mac-studio-<repo>` runner per repo makes Android wait for iOS, roughly doubling each release's e2e. A prototype also found cold emulator boots of about 5 minutes, and two of three boots timed out while the Studio's load average was 560–900.
 - **Options:** A: one runner per repo, Android after iOS, with a snapshot; B: keep Android on hosted Linux (supersede D33 for Android); C: a runner per platform per app repo, plus a quick-boot snapshot.
 - **Choice:** C.
-  - **Runners:** each app repo (arami, starlog, give-and-take) has `mac-studio-<repo>-android` (label `mac-studio-android`) and `mac-studio-<repo>-ios` (label `mac-studio-ios`). `e2e-maestro.yml` defaults `android-runner` and `ios-runner` to those labels. `mac-studio-<repo>` stays for EAS and other Studio work. `web-runner` stays `ubuntu-latest` (the ruling recorded while executing D33).
+  - **Runners:** each app repo (arami, starlog, giveandtake) has `mac-studio-<repo>-android` (label `mac-studio-android`) and `mac-studio-<repo>-ios` (label `mac-studio-ios`). `e2e-maestro.yml` defaults `android-runner` and `ios-runner` to those labels. `mac-studio-<repo>` stays for EAS and other Studio work. `web-runner` stays `ubuntu-latest` (the ruling recorded while executing D33).
   - **Emulator:** the macOS Android job uses the host SDK and one AVD per runner under `~/Library/Android/e2e`. The first run saves a quick-boot snapshot; later runs load it and never save over it. A rejected snapshot means a cold boot and a rebuild on the next run. Each job picks a free emulator port and sets `ANDROID_SERIAL`, and the shared adb server is started outside the job's process tracking.
   - **Backends:** a repo's iOS and Android jobs now run at the same time on one Docker, so each caller gives each platform its own local Supabase project id and ports.
   - **Fallback:** a caller can pass a Linux `android-runner` (for example `ubuntu-latest`) to return to the KVM path.
@@ -419,7 +419,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Refines:** D26 (timing only).
 - **Problem:** arami's and starlog's `eas-build.yml` and `deploy-web.yml` built and deployed develop on push to `main`, and treated every `v*` tag as master, so an rc tag would have built master, deployed master web and (starlog) applied master migrations.
 - **Choice:** done before stage 4 (arami#93, starlog#153): a `release-candidate` caller in each, prerelease tags deploy develop web and build develop, clean `vX.Y.Z` tags and manual runs deploy master, and a push to `main` deploys nothing but the develop OTA and (starlog) develop migrations, which move to the button with `cd`. arami's `develop` Environment accepts `v*-*` tags.
-- **Also:** give-and-take joins stage 4 (it has no CD: builds, submits and web are manual), and its Studio runners are `mac-studio-giveandtake-android` and `-ios`. Backends deploy on every button press and release, before web and EAS, and a release whose fingerprint already has a build ships as OTA (D8), so JS-only patches never trigger a full build.
+- **Also:** giveandtake joins stage 4 (it has no CD: builds, submits and web are manual), and its Studio runners are `mac-studio-giveandtake-android` and `-ios`. Backends deploy on every button press and release, before web and EAS, and a release whose fingerprint already has a build ships as OTA (D8), so JS-only patches never trigger a full build.
 - **Proposed by:** human
 - **Chosen by:** human
 - **Impact:** med
@@ -431,9 +431,9 @@ D20–D23 came from the builder check on 2026-11-24.
   1. `cd`'s internal blocks are jobs in one `cd.yml`, not separate reusable files: a reusable workflow can't call a sibling by relative path, and pinning siblings to `@v1` would test the old code on a PR branch. Logic that needs unit tests (the Studio lock, the master release gate) lives in composite actions that ship one release before `cd` uses them.
   2. Web uses arami's model for every repo: `doppler run -- <build>`, an optional post-build command, then `vercel@65 deploy <dir> --prod` with `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` as variables. starlog leaves `vercel build`. EAS builds and updates run under `doppler run` after Doppler's `EXPO_PUBLIC_*` values are synced to the EAS environment, and `eas-cli` is pinned (27.11.0). starlog's Firebase App Distribution is kept as the `firebase_groups` input.
   3. ui has no EAS project or app web deploy, so its `cd` turns on Storybook only. It publishes prereleases from the button inside `release.yml` (npm's trusted publisher), and a `v1.0.0-next.7` seed tag keeps the button from reusing versions pre mode already published.
-  4. give-and-take signs in only with Apple and Google, so its first Maestro suite is a smoke test (launch, sign-in buttons). Signed-in flows need a test-only auth path and are a follow-up issue.
+  4. giveandtake signs in only with Apple and Google, so its first Maestro suite is a smoke test (launch, sign-in buttons). Signed-in flows need a test-only auth path and are a follow-up issue.
   5. arami's caller runs the Supabase target only in dry runs until D23's history check is clean.
-  6. e2e Supabase port blocks on the Studio: arami 583xx/584xx, starlog 593xx/594xx, give-and-take 603xx/604xx (iOS/Android), all outside the dev stacks' 54xxx–57xxx.
+  6. e2e Supabase port blocks on the Studio: arami 583xx/584xx, starlog 593xx/594xx, giveandtake 603xx/604xx (iOS/Android), all outside the dev stacks' 54xxx–57xxx.
 - **Rationale:** each follows from D7, D8, D9, D22–D24, D27, D36 or D37, or keeps current behavior.
 - **Proposed by:** ai
 - **Chosen by:** ai
@@ -499,7 +499,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Verified (2026-11-27):** eas-cli 27.11.0, `fingerprint:generate -e <profile> --json`, run on a scratch checkout of each app's `main`. H1 is the `develop` fingerprint, H2 the same with `expo.version` set to `9.9.9`, H3 the `e2e-develop` profile (`extends: develop`; Android `buildType: apk`, iOS `simulator: true`). **Result: version check FAILED in all 6 (H1 != H2); e2e profile check passed in all 6.**
   - **Version:** the only changed source is `expoConfig` (its `version` field). The `balanced` preset does not skip `ExpoConfigVersions` here (`@expo/fingerprint` 0.20.16 `DEFAULT_SOURCE_SKIPS`). Each app needs a `fingerprint.config.js` with `sourceSkips: DEFAULT_SOURCE_SKIPS | SourceSkips.ExpoConfigVersions`. With it, H2 equals H1 in all 6 (tested throwaway, not committed).
   - **Test build:** `eas.json` is itself a fingerprint source (`easBuild`), so adding the `e2e-develop` profile changes every hash once, but `-e e2e-develop` and `-e develop` give the same hash on the same `eas.json` (H3 equals the `develop` hash of the edited file). The profile adds no difference. H3 is the hash after the profile is added; H1 is the hash before it.
-  - **Fix:** `fingerprint.config.js` adds `SourceSkips.ExpoConfigVersions` in each app ([starlog](https://github.com/cheunjm/starlog/pull/162), [arami](https://github.com/cheunjm/arami/pull/100), [give-and-take](https://github.com/cheunjm/give-and-take/pull/50)); H1 == H2 in all 6 with it. Adding the file changes each app's runtime once. `eas.json` is a fingerprint source too, so a test build must come from the same commit as the real build, so `cd`'s app job must build both from one checkout (Task 5).
+  - **Fix:** `fingerprint.config.js` adds `SourceSkips.ExpoConfigVersions` in each app ([starlog](https://github.com/cheunjm/starlog/pull/162), [arami](https://github.com/cheunjm/arami/pull/100), [giveandtake](https://github.com/arami-works/giveandtake/pull/50)); H1 == H2 in all 6 with it. Adding the file changes each app's runtime once. `eas.json` is a fingerprint source too, so a test build must come from the same commit as the real build, so `cd`'s app job must build both from one checkout (Task 5).
 
   | repo | platform | profile | H1 | H2 | H3 | result |
   |---|---|---|---|---|---|---|
@@ -507,8 +507,8 @@ D20–D23 came from the builder check on 2026-11-24.
   | starlog | ios | develop | 68d68ff96c4c18b74d0b542454b46fc6beb38815 | 447f673039afe43dd6ea032575f2ac2692996c3f | 541b4899b3acbcc2b9025ebfbf721bd46af084c0 | version FAIL; e2e OK |
   | arami | android | develop | 833671dc9afbc6efdbcf313884a91f0b6cff4fcc | 0a06c57cbc5948cd942e9e887330cd8ab5b27c8f | c8b5eded2dce2021886245ed560ceb0db36202fe | version FAIL; e2e OK |
   | arami | ios | develop | b2b61af1a24c2266148054180eb7956e2370cf5f | 36d703c8ea07df8e37f22a489ffd744251268d89 | bdaa1c90cd4b4d677c8c76def7dea7616b48d2e9 | version FAIL; e2e OK |
-  | give-and-take | android | develop | 68b90a6f5aef38051bfeb266bf3101568926cd58 | 993a8ea821dca35c682c83a0faae6e617cae83b5 | 34fbff70026150174fc5ed3515414d50b2e9ae45 | version FAIL; e2e OK |
-  | give-and-take | ios | develop | fba291f13646ff474fd72586f5f2614f5f53a731 | 6abf646b13526f37936f512d5dcd7703b17431d7 | 4816ff359986ed15b0c44ca4818d8ff9c0d93ff3 | version FAIL; e2e OK |
+  | giveandtake | android | develop | 68b90a6f5aef38051bfeb266bf3101568926cd58 | 993a8ea821dca35c682c83a0faae6e617cae83b5 | 34fbff70026150174fc5ed3515414d50b2e9ae45 | version FAIL; e2e OK |
+  | giveandtake | ios | develop | fba291f13646ff474fd72586f5f2614f5f53a731 | 6abf646b13526f37936f512d5dcd7703b17431d7 | 4816ff359986ed15b0c44ca4818d8ff9c0d93ff3 | version FAIL; e2e OK |
 
 ## D45: e2e runs after deploy, against the deployed app
 - **Status:** gate point refined by D46: `cd/e2e-develop` is set on the deployed commit, not an rc commit.

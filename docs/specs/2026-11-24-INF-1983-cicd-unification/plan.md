@@ -99,9 +99,9 @@ Each stage is one PR per repo it touches. In `.github`, a stage may be a small s
    - **Fingerprint checks first:** a version bump must not change the fingerprint, and the e2e test build must share the real build's runtime (D44, D45).
    - **`.github`:** the Studio lock and release gate, `e2e-maestro`'s installed-app mode, the migration and version guards, then `cd` with its checklist, gate, Slack and dry-run self-test (D37, D40–D45). `e2e-maestro` Android already runs on macOS (D36, v1.2.0).
    - **Already done (D38):** arami and starlog have the `release-candidate` caller, and nothing deploys on push to `main`.
-   - **starlog, then arami, then ui, then give-and-take:** in each, the two button callers replace the EAS, web, Supabase and e2e workflows; register a `mac-studio` runner if missing; sync secrets and the per-platform test accounts. Then, per repo:
+   - **starlog, then arami, then ui, then giveandtake:** in each, the two button callers replace the EAS, web, Supabase and e2e workflows; register a `mac-studio` runner if missing; sync secrets and the per-platform test accounts. Then, per repo:
      - **starlog:** `package.json` first moves to `app.json`'s 1.3.0.
-     - **give-and-take:** first CD (it ships by hand today): a `mac-studio` runner for EAS, GitHub Environments, Doppler and Vercel per environment, `release.yml` on `@v1`, and a smoke Maestro suite.
+     - **giveandtake:** first CD (it ships by hand today): a `mac-studio` runner for EAS, GitHub Environments, Doppler and Vercel per environment, `release.yml` on `@v1`, and a smoke Maestro suite.
      - **arami:** the failing chat and logout flows are fixed or untagged first. `backend` stays off until a dry run shows the local and remote migration history match (D23).
      - **ui:** Storybook only, with new `ui-storybook-develop` and `ui-storybook-master` Vercel projects (D24); one Vercel project per environment; drops `stage`, Chromatic and contrast (D20, D21). It also leaves changesets pre mode, and its INF-1982 plan's versioning line is updated in the same PR (D27).
 
@@ -593,7 +593,7 @@ Runs after arami (Task 11) and starlog (Task 12) have moved to `@v1`, so `@main`
 - **Task 1 first:** fingerprint checks in each app. A failure there changes Tasks 5 and 8–11 before any code is written.
 - **`.github`, two releases.** v1.3.0: the `studio-lock` and `release-gate` actions, the lock and installed-app mode in `e2e-maestro`, the migration and version guards, and dropping prerelease tags (Tasks 2–4b, D46). v1.4.0: `cd.yml`, its gate and Slack, the Expo fixture and the button self-test (Tasks 5–7). `cd`'s blocks are jobs inside `cd.yml`; tested logic lives in actions and workflows that ship one release earlier, so `cd` can pin them to `@v1` (D39.1).
 - **Buttons are callers.** Each app repo has `release-candidate.yml` (job `cut` calls `release-candidate.yml@v1`, which checks and computes the version and creates no tag (D46); job `cd` calls `cd.yml@v1` with `environment: develop` and `ref: <the cut job's ref output>`) and `release-production.yml` (job `cd` with `environment: master` and a `vX.Y.Z` tag). Tags trigger nothing.
-- **Repos, one PR each, in order:** starlog (Task 8), arami (Task 9), ui (Task 10), give-and-take (Task 11). Then openwiki drops `[skip ci]` (Task 12) and the follow-up issues are filed (Task 13).
+- **Repos, one PR each, in order:** starlog (Task 8), arami (Task 9), ui (Task 10), giveandtake (Task 11). Then openwiki drops `[skip ci]` (Task 12) and the follow-up issues are filed (Task 13).
 
 **Tech stack:** GitHub Actions YAML, bash, Python 3 stdlib (lock and gate scripts), `eas-cli` 27.11.0, Supabase CLI 3.2.0, `vercel@65`, `firebase-tools@15.8.0`, Doppler CLI, Maestro 2.12.1, `gh`, `actionlint`.
 
@@ -632,7 +632,7 @@ Runs after arami (Task 11) and starlog (Task 12) have moved to `@v1`, so `@main`
 
 ### Task 1: fingerprint checks
 
-No code unless a check fails. Run in a scratch worktree of starlog, arami and give-and-take after `npm ci`.
+No code unless a check fails. Run in a scratch worktree of starlog, arami and giveandtake after `npm ci`.
 
 - [ ] **Step 1 (version):** for `p` in `android`, `ios`: `eas fingerprint:generate -p <p> -e develop --json` → `H1`; set `expo.version` to `9.9.9`; regenerate → `H2`. Expected: `H1 == H2` (the `balanced` preset skips `ExpoConfigVersions`).
 - [ ] **Step 2 (test build):** add profile `e2e-develop` (`extends: develop`, Android `buildType: apk`, iOS `simulator: true`) and regenerate with `-e e2e-develop` → `H3`. Expected: `H3 == H1`.
@@ -798,11 +798,11 @@ ui has no EAS project or app web deploy, so its checklist is `storybook` only (D
 - [ ] **Step 3:** ui PR; after merge, button `next`. Expected: `@jaemincheun/ui@1.0.0-next.8` on `next` and Storybook live at the develop URL.
 - [ ] **Step 4:** the production button on a commit whose code is newer than the last develop deploy fails with `press the release button first`. The Version PR (`1.0.0`) stays unmerged until INF-1982 says ship (D27.2).
 
-### Task 11: give-and-take, first CD and e2e
+### Task 11: giveandtake, first CD and e2e
 
-Prerequisite check (Jace): hosted Supabase projects for develop and master, Doppler `give-and-take` configs `develop`/`master`, Vercel projects `give-and-take-develop`/`give-and-take`, store listings. Missing pieces are created first; the task does not invent them.
+Prerequisite check (Jace): hosted Supabase projects for develop and master, Doppler `giveandtake` configs `develop`/`master`, Vercel projects `giveandtake-develop`/`giveandtake`, store listings. Missing pieces are created first; the task does not invent them.
 
-**Files (give-and-take):** `release.yml` (`@v1`, `tag: true`, `app-json: app.json`), both button callers (checklist defaults `backend`, `app`, `web`, `e2e`; `platforms: android`), migration-check and `Release notes` callers as in Task 8, `eas.json` as in Task 8, `.maestro/flows/smoke.yaml` (tag `smoke`), `docs/release.md`. Studio runners `mac-studio-giveandtake` (label `mac-studio`), `-android`, `-ios`. Manifest entries for every secret above in both environments; GitHub Environments `develop`/`master`.
+**Files (giveandtake):** `release.yml` (`@v1`, `tag: true`, `app-json: app.json`), both button callers (checklist defaults `backend`, `app`, `web`, `e2e`; `platforms: android`), migration-check and `Release notes` callers as in Task 8, `eas.json` as in Task 8, `.maestro/flows/smoke.yaml` (tag `smoke`), `docs/release.md`. Studio runners `mac-studio-giveandtake` (label `mac-studio`), `-android`, `-ios`. Manifest entries for every secret above in both environments; GitHub Environments `develop`/`master`.
 
 - [ ] **Step 1:** runner, environments, manifest and sync.
 - [ ] **Step 2:** the smoke suite: launch, sign-in screen shows its Apple and Google buttons (D39.4); it creates no data, so it runs in both environments without test accounts.
@@ -814,10 +814,10 @@ Once Tasks 8–11 merged: `openwiki-update.yml` drops `[skip ci]` from its squas
 
 ### Task 13: follow-up issues
 
-- [ ] One Linear issue per app (arami, starlog, give-and-take): a minimum-app-version gate. The app compares its JS `expo.version` with a `min_app_version` the backend serves and shows an update-required screen below it. A contract migration may merge only once that minimum is at or past its `safe after` version (D42).
-- [ ] give-and-take: a test-only auth path so signed-in flows can run (D39.4).
+- [ ] One Linear issue per app (arami, starlog, giveandtake): a minimum-app-version gate. The app compares its JS `expo.version` with a `min_app_version` the backend serves and shows an update-required screen below it. A contract migration may merge only once that minimum is at or past its `safe after` version (D42).
+- [ ] giveandtake: a test-only auth path so signed-in flows can run (D39.4).
 - [ ] Automate releasing an approved store version (App Store phased release, Play managed publishing) if pressing release in the stores becomes a chore.
 
 ### Stage 4 done
 
-The stage goal's done criteria (`plan.md` stage 4) hold for starlog, arami, ui and give-and-take, and no app repo has `deploy-web`, `eas-build`, `eas-update`, `deploy-supabase`, `verify-release` or a Version PR e2e trigger left.
+The stage goal's done criteria (`plan.md` stage 4) hold for starlog, arami, ui and giveandtake, and no app repo has `deploy-web`, `eas-build`, `eas-update`, `deploy-supabase`, `verify-release` or a Version PR e2e trigger left.

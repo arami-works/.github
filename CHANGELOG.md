@@ -1,5 +1,11 @@
 # .github
 
+## 1.5.8
+
+### Patch Changes
+
+- [#192](https://github.com/arami-works/.github/pull/192) [`66fff76`](https://github.com/arami-works/.github/commit/66fff766afd8f9783c399649209bfffc50346aaf) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: the installable Android profile is `<env>-internal` (legacy `<env>-apk` still works when no `-internal` profile exists); it must build an APK.
+
 ## 1.5.7
 
 ### Patch Changes

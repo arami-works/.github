@@ -17,7 +17,8 @@ Per platform, in this order:
   3. with --app: when a finished build of this fingerprint exists, publish the OTA first
      (`doppler run -- eas update --channel <env> --environment preview|production`), so
      existing installs update now; then always `eas build --local` (profile <env>) and
-     `eas upload --fingerprint <hash>`; with --sideload-apk on Android also profile
+     `eas upload --fingerprint <hash>` (deferred: it runs after distribution and a failure,
+     such as the EAS free-plan quota, only warns); with --sideload-apk on Android also profile
      <env>-internal, or the legacy <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
      only ever gets an APK, the AAB only the store); then distribute: Firebase App
      Distribution (--firebase-groups) and, on
@@ -85,7 +86,7 @@ class Step:
     argv: list | None = None
     note: str = ""
     capture_url: bool = False  # keep the Expo link `eas upload` prints
-    notes_for: str = ""  # Firebase release notes get the Expo link of this upload step
+    fatal: bool = True  # False: a failure after the retries is a warning, the platform goes on
     output: str = ""  # file the step writes; its directory is created first
     retries: int = 0  # extra attempts after a non-zero exit (idempotent network steps only)
 
@@ -202,7 +203,11 @@ def _build_and_upload(
     path: str,
     hash_: str,
     asc_key: bool,
+    deferred: list | None = None,
 ) -> list:
+    """Build steps, then the EAS upload. With `deferred`, the upload goes into that list as a
+    non-fatal step for the caller to run after distribution: Firebase and `eas submit` read the
+    local file, and the upload is only bookkeeping (fingerprint record, Expo link)."""
     argv = [
         "doppler",
         "run",
@@ -224,8 +229,8 @@ def _build_and_upload(
     if platform == "ios" and asc_key and internal_device:
         # Devices added with `eas device:create` can install this build.
         argv.append("--refresh-ad-hoc-provisioning-profile")
-    return [
-        Step(f"build {profile_name}", argv, output=path),
+    build = Step(f"build {profile_name}", argv, output=path)
+    upload = (
         Step(
             f"upload {profile_name}",
             [
@@ -241,8 +246,13 @@ def _build_and_upload(
             ],
             capture_url=True,
             retries=NETWORK_RETRIES,
-        ),
-    ]
+            fatal=deferred is None,
+        )
+    )
+    if deferred is None:
+        return [build, upload]
+    deferred.append(upload)
+    return [build]
 
 
 def plan_platform(
@@ -283,7 +293,10 @@ def plan_platform(
             )
         ext = artifact_ext(profile, platform)
         main = f"{out}/{env}.{ext}"
-        steps += _build_and_upload(env, profile, platform, main, hash_, cfg.asc_key)
+        deferred: list = []
+        steps += _build_and_upload(
+            env, profile, platform, main, hash_, cfg.asc_key, deferred
+        )
 
         apk = ""
         apk_name = internal_profile_name(eas, env)
@@ -299,7 +312,7 @@ def plan_platform(
                 )
             apk = f"{out}/{apk_name}.apk"
             steps += _build_and_upload(
-                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key
+                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key, deferred
             )
 
         if platform == "android":
@@ -348,7 +361,6 @@ def plan_platform(
                                 "--release-notes",
                                 cfg.message,
                             ],
-                            notes_for=f"upload {target_name}",
                             retries=NETWORK_RETRIES,
                         )
                     )
@@ -378,6 +390,8 @@ def plan_platform(
                         note="store_submit applies to master only; ignored on develop",
                     )
                 )
+
+        steps += deferred  # EAS upload last: a quota or GraphQL failure cannot block distribution
 
     if want_e2e:
         name = f"e2e-{env}"
@@ -459,8 +473,6 @@ def run_platforms(
                 if step.argv is None:
                     log(f"::notice::{step.note}")
                     continue
-                if step.notes_for and urls.get(step.notes_for):
-                    step.argv[-1] = f"{step.argv[-1]} {urls[step.notes_for]}"
                 for attempt in range(step.retries + 1):
                     code = runner(step)
                     if isinstance(code, tuple):
@@ -471,6 +483,9 @@ def run_platforms(
                         break
                     log(f"::warning::{platform}: {step.name} failed (exit {code}), retrying in {RETRY_PAUSE_SECONDS}s")
                     pause(RETRY_PAUSE_SECONDS)
+                if code and not step.fatal:
+                    log(f"::warning::{platform}: {step.name} failed (exit {code}); continuing, it is bookkeeping only")
+                    continue
                 if code:
                     log(f"::error::{platform}: {step.name} failed (exit {code})")
                     failed.append(platform)

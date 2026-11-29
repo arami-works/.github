@@ -245,9 +245,9 @@ class PlanTest(unittest.TestCase):
     def test_develop_distributes_to_firebase(self):
         steps = cd_app.plan_platform(cfg(firebase_groups="testers"), EAS, "ios", H, [])
         self.assertEqual(
-            names(steps), ["build develop", "upload develop", "firebase develop"]
+            names(steps), ["build develop", "firebase develop", "upload develop"]
         )
-        fb = steps[2]
+        fb = steps[1]
         self.assertEqual(
             fb.argv[:6],
             [
@@ -262,7 +262,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(
             fb.argv[6:10], ["1:111:ios:bb", "--groups", "testers", "--release-notes"]
         )
-        self.assertEqual(fb.notes_for, "upload develop")
+        self.assertTrue(steps[2].name == "upload develop" and not steps[2].fatal)
 
     def test_ios_internal_build_refreshes_ad_hoc_profile_with_an_asc_key(self):
         steps = cd_app.plan_platform(cfg(asc_key=True), EAS, "ios", H, [])
@@ -278,12 +278,12 @@ class PlanTest(unittest.TestCase):
             names(steps),
             [
                 "build develop",
-                "upload develop",
                 "build develop-apk",
+                "upload develop",
                 "upload develop-apk",
             ],
         )
-        self.assertEqual(steps[2].argv[-1], "/out/android/develop-apk.apk")
+        self.assertEqual(steps[1].argv[-1], "/out/android/develop-apk.apk")
         steps = cd_app.plan_platform(cfg(sideload_apk=True), EAS, "ios", H, [])
         self.assertEqual(names(steps), ["build develop", "upload develop"])
 
@@ -301,18 +301,18 @@ class PlanTest(unittest.TestCase):
             [
                 "ota",
                 "build master",
-                "upload master",
                 "build master-apk",
-                "upload master-apk",
                 "firebase master-apk",
                 "submit",
+                "upload master",
+                "upload master-apk",
             ],
         )
         self.assertEqual(
             steps[0].argv[5:9], ["--channel", "master", "--environment", "production"]
         )
         self.assertEqual(
-            steps[-1].argv,
+            steps[4].argv,
             [
                 "eas",
                 "submit",
@@ -327,9 +327,9 @@ class PlanTest(unittest.TestCase):
         )
         steps = cd_app.plan_platform(c, EAS, "ios", H, [])
         self.assertEqual(
-            names(steps), ["build master", "upload master", "note", "submit"]
+            names(steps), ["build master", "note", "submit", "upload master"]
         )
-        self.assertIn("store-signed", steps[2].note)
+        self.assertIn("store-signed", steps[1].note)
 
     def test_master_android_aab_still_sends_an_apk_to_firebase(self):
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
@@ -338,13 +338,13 @@ class PlanTest(unittest.TestCase):
             names(steps),
             [
                 "build master",
-                "upload master",
                 "build master-apk",
-                "upload master-apk",
                 "firebase master-apk",
+                "upload master",
+                "upload master-apk",
             ],
         )
-        self.assertEqual(steps[4].argv[4], "/out/android/master-apk.apk")
+        self.assertEqual(steps[2].argv[4], "/out/android/master-apk.apk")
 
     def test_master_internal_profile_is_preferred_over_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -359,13 +359,13 @@ class PlanTest(unittest.TestCase):
             names(steps),
             [
                 "build master",
-                "upload master",
                 "build master-internal",
-                "upload master-internal",
                 "firebase master-internal",
+                "upload master",
+                "upload master-internal",
             ],
         )
-        self.assertEqual(steps[4].argv[4], "/out/android/master-internal.apk")
+        self.assertEqual(steps[2].argv[4], "/out/android/master-internal.apk")
 
     def test_internal_profile_must_build_an_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -381,14 +381,14 @@ class PlanTest(unittest.TestCase):
 
     def test_store_submit_on_develop_is_ignored(self):
         steps = cd_app.plan_platform(cfg(store_submit=True), EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build develop", "upload develop", "note"])
-        self.assertIn("store_submit applies to master only", steps[-1].note)
+        self.assertEqual(names(steps), ["build develop", "note", "upload develop"])
+        self.assertIn("store_submit applies to master only", steps[1].note)
 
     def test_firebase_without_app_id_is_a_note(self):
         c = cfg(firebase_groups="testers", firebase_app_ids={"android": "", "ios": ""})
         steps = cd_app.plan_platform(c, EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build develop", "upload develop", "note"])
-        self.assertIn("FIREBASE_APP_ID_ANDROID", steps[-1].note)
+        self.assertEqual(names(steps), ["build develop", "note", "upload develop"])
+        self.assertIn("FIREBASE_APP_ID_ANDROID", steps[1].note)
 
     def test_e2e_reuses_an_existing_test_build(self):
         builds = [build(platform="IOS", url="https://expo.dev/a/app.tar.gz", sim=True)]
@@ -447,8 +447,8 @@ class PlanTest(unittest.TestCase):
             names(steps),
             [
                 "build master",
-                "upload master",
                 "build master-apk",
+                "upload master",
                 "upload master-apk",
                 "copy master-apk for e2e",
             ],
@@ -594,9 +594,9 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(failed, ["android"])
         self.assertEqual(calls, ["build develop", "build develop", "upload develop"])
 
-    def run_android(self, runner, logs, pauses):
+    def run_android(self, runner, logs, pauses, c=None):
         return cd_app.run_platforms(
-            cfg(),
+            c or cfg(),
             EAS,
             ["android"],
             fingerprints=lambda p: (H, "other"),
@@ -633,9 +633,11 @@ class FailureTest(unittest.TestCase):
             calls.append(step.name)
             return 1 if step.name == "upload develop" else 0
 
-        self.assertEqual(self.run_android(runner, logs, pauses), ["android"])
+        failed = self.run_android(runner, logs, pauses, cfg(firebase_groups="testers"))
+        self.assertEqual(failed, [])
         self.assertEqual(calls.count("upload develop"), 1 + cd_app.NETWORK_RETRIES)
-        self.assertNotIn("firebase develop", calls)
+        self.assertIn("firebase develop", calls)  # distribution ran before the upload
+        self.assertTrue(any("upload develop failed" in l and "continuing" in l for l in logs))
 
     def test_a_failed_build_is_not_retried(self):
         calls, logs, pauses = [], [], []

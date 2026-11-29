@@ -1,5 +1,13 @@
 # .github
 
+## 1.5.9
+
+### Patch Changes
+
+- [#194](https://github.com/arami-works/.github/pull/194) [`e7b19de`](https://github.com/arami-works/.github/commit/e7b19de5163acaa4a93d4c939331ae5d61cc89e6) Thanks [@cheunjm](https://github.com/cheunjm)! - Run the EAS upload after Firebase and store submit, and make its failure a warning, so an EAS quota error no longer blocks distribution.
+
+- [#196](https://github.com/arami-works/.github/pull/196) [`56ce6f0`](https://github.com/arami-works/.github/commit/56ce6f0c969257f38f81689152b23d6042228bb0) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: the `<env>-internal` APK is no longer uploaded to EAS (it goes to Firebase and this run's e2e only), so a release uses one EAS upload instead of two.
+
 ## 1.5.8
 
 ### Patch Changes

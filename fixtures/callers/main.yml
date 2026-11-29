@@ -1,0 +1,79 @@
+# Main: every push-to-main automation in one workflow (INF-1983), so the Actions
+# sidebar lists one entry instead of four. Copy to .github/workflows/main.yml and
+# set the Slack channel and repo label.
+#
+#   release   Version PR, and the vX.Y.Z tag once it merges
+#   branches  merges main into open PRs
+#   notify    Slack merge message
+#   wiki      OpenWiki update. Skipped for its own merges (subject
+#             "docs: update OpenWiki"), or every wiki merge would start another run.
+#
+# Run it by hand to redo the Version PR (`task: release`) or the wiki (`task: wiki`,
+# `init` for a first wiki opened as a PR for review).
+name: Main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What to run"
+        type: choice
+        options: [release, wiki]
+        default: release
+      init:
+        description: "With wiki: generate the initial wiki (opens a PR for review, never merges)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event_name == 'push' || inputs.task == 'release'
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: arami-works/.github/.github/workflows/changeset-version.yml@v1
+    with:
+      app-json: app.json
+      tag: true
+    secrets:
+      BOT_APP_ID: ${{ secrets.BOT_APP_ID }}
+      BOT_PRIVATE_KEY: ${{ secrets.BOT_PRIVATE_KEY }}
+
+  branches:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: arami-works/.github/.github/workflows/auto-update-branches.yml@v1
+    secrets: inherit
+
+  notify:
+    if: github.event_name == 'push'
+    uses: arami-works/.github/.github/workflows/notify-merge.yml@v1
+    secrets: inherit
+    with:
+      slack_channel: C0AJD47H6R4 # #engineering-updates
+      repo_label: REPO
+
+  wiki:
+    if: >-
+      (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'docs: update OpenWiki'))
+      || inputs.task == 'wiki'
+    concurrency:
+      group: openwiki-update
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: arami-works/.github/.github/workflows/openwiki-update.yml@v1
+    with:
+      init: ${{ inputs.init || false }}
+    secrets: inherit

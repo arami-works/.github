@@ -1,5 +1,13 @@
 # .github
 
+## 1.5.7
+
+### Patch Changes
+
+- [#191](https://github.com/arami-works/.github/pull/191) [`ef60977`](https://github.com/arami-works/.github/commit/ef60977a184232baddd08598a49ee39479e8fefe) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: Firebase App Distribution always gets an Android APK; a store AAB release also builds `<env>-apk`, and the AAB only goes to the store.
+
+- [#189](https://github.com/arami-works/.github/pull/189) [`ae14bb7`](https://github.com/arami-works/.github/commit/ae14bb7e293ea9ef94137537fc89278824303615) Thanks [@cheunjm](https://github.com/cheunjm)! - `sync-secrets.py` and `apply-rulesets.py` take each repo's GitHub owner from the manifest (default `arami-works`, personal repos `cheunjm`) instead of one `--owner`, and the manifest uses the renamed `aramiclaw` and `design`.
+
 ## 1.5.6
 
 ### Patch Changes

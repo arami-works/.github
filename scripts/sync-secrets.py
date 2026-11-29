@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Push pipeline secrets from 1Password to every cheunjm repo (INF-1983, D14).
+"""Push pipeline secrets from 1Password to every managed repo (INF-1983, D14).
 
 The manifest (secrets.manifest.toml) lists names, 1Password references and the
 repos (and GitHub Environment) each one goes to; it never holds values. Each
 value is read with `op read` and handed to `gh secret set` / `gh variable set`
-on stdin, so it never appears in argv, logs or this script's output.
+on stdin, so it never appears in argv, logs or this script's output. Each
+repo goes to its `owner` from the manifest (default arami-works).
 
     python3 scripts/sync-secrets.py --dry-run           # check every op:// ref resolves
     python3 scripts/sync-secrets.py                     # set everything
-    python3 scripts/sync-secrets.py --repo ui --name EXPO_TOKEN
+    python3 scripts/sync-secrets.py --repo design --name EXPO_TOKEN
 
 Output is one line per (name, repo[, env]): ok / missing (dry run) or set /
 missing / failed. Exit 1 if anything is missing or failed, 2 on a bad manifest.
@@ -21,6 +22,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+DEFAULT_OWNER = "arami-works"
 DEFAULT_MANIFEST = Path(__file__).resolve().parent.parent / "secrets.manifest.toml"
 
 
@@ -29,13 +31,15 @@ class Target:
     name: str
     ref: str
     repo: str
+    owner: str
     env: str | None
     kind: str
 
 
 def load_targets(path: Path) -> list[Target]:
     data = tomllib.loads(path.read_text())
-    repos = list(data.get("repos", {}))
+    declared = data.get("repos", {})
+    repos = list(declared)
     targets = []
     for entry in data.get("secret", []):
         name, ref = entry["name"], entry["ref"]
@@ -48,7 +52,8 @@ def load_targets(path: Path) -> list[Target]:
         for repo in wanted:
             if repo not in repos:
                 raise ValueError(f"{name}: repo {repo!r} is not declared under [repos]")
-            targets.append(Target(name, ref, repo, entry.get("env"), kind))
+            owner = declared[repo].get("owner", DEFAULT_OWNER)
+            targets.append(Target(name, ref, repo, owner, entry.get("env"), kind))
     return targets
 
 
@@ -59,8 +64,9 @@ def read_ref(ref: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
-def set_value(target: Target, value: str, owner: str) -> bool:
-    cmd = ["gh", target.kind, "set", target.name, "--repo", f"{owner}/{target.repo}"]
+def set_value(target: Target, value: str) -> bool:
+    repo = f"{target.owner}/{target.repo}"
+    cmd = ["gh", target.kind, "set", target.name, "--repo", repo]
     if target.env:
         cmd += ["--env", target.env]
     result = subprocess.run(cmd, input=value, capture_output=True, text=True)
@@ -70,7 +76,6 @@ def set_value(target: Target, value: str, owner: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--owner", default="arami-works")
     parser.add_argument("--repo", help="only this repo")
     parser.add_argument("--name", help="only this secret or variable name")
     parser.add_argument(
@@ -104,7 +109,7 @@ def main() -> int:
         elif args.dry_run:
             status = "ok"
         else:
-            status = "set" if set_value(target, value, args.owner) else "failed"
+            status = "set" if set_value(target, value) else "failed"
         bad = bad or status in ("missing", "failed")
         print(f"{label} {status}")
     return 1 if bad else 0

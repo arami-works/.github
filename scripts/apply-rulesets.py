@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Apply the standard default-branch ruleset to cheunjm repos (INF-1983, D18).
+"""Apply the standard default-branch ruleset to managed repos (INF-1983, D18).
 
-Reads `[repos.<name>]` from secrets.manifest.toml. The ruleset, named
+Reads `[repos.<name>]` from secrets.manifest.toml, each under its `owner`
+(default arami-works). The ruleset, named
 `default-branch`, requires `ci / gate`, `changeset / check` and the repo's
 `extra_checks`, each pinned to the GitHub Actions app so another app cannot
 satisfy them. Repository admins can bypass it (D22.5). An existing ruleset of
 that name is updated in place. It also turns on "Allow auto-merge", which the
 openwiki merge falls back to once the ruleset refuses a direct merge.
 
-    python3 scripts/apply-rulesets.py --repo ui --dry-run   # print the payload
-    python3 scripts/apply-rulesets.py --repo ui
+    python3 scripts/apply-rulesets.py --repo design --dry-run   # print the payload
+    python3 scripts/apply-rulesets.py --repo design
     python3 scripts/apply-rulesets.py --all                 # every repo with ruleset = true
 
 Private repos need GitHub Pro for rulesets; public repos work on Free.
@@ -22,6 +23,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+DEFAULT_OWNER = "arami-works"
 DEFAULT_MANIFEST = Path(__file__).resolve().parent.parent / "secrets.manifest.toml"
 RULESET_NAME = "default-branch"
 GITHUB_ACTIONS_APP_ID = 15368
@@ -102,7 +104,6 @@ def main() -> int:
         "--all", action="store_true", help="every repo with ruleset = true"
     )
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--owner", default="arami-works")
     parser.add_argument(
         "--dry-run", action="store_true", help="print the payload; change nothing"
     )
@@ -125,7 +126,8 @@ def main() -> int:
             print(f"{repo}: dry run", file=sys.stderr)
             continue
         try:
-            print(f"{repo}: {apply(args.owner, repo, body)}", file=sys.stderr)
+            owner = repos[repo].get("owner", DEFAULT_OWNER)
+            print(f"{repo}: {apply(owner, repo, body)}", file=sys.stderr)
         except RuntimeError as err:
             failed = True
             print(f"{repo}: failed: {err}", file=sys.stderr)

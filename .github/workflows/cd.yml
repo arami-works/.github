@@ -110,7 +110,7 @@ on:
         type: string
         default: ""
       sideload_apk:
-        description: "Also build Android profile <env>-apk (built anyway when <env> is an AAB and firebase_groups is set)"
+        description: "Also build Android profile <env>-internal, else legacy <env>-apk (built anyway when <env> is an AAB and firebase_groups is set)"
         type: boolean
         default: false
       web:

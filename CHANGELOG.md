@@ -1,5 +1,11 @@
 # .github
 
+## 1.5.6
+
+### Patch Changes
+
+- [#186](https://github.com/arami-works/.github/pull/186) [`bb73b91`](https://github.com/arami-works/.github/commit/bb73b9145c00af303e0d3e677ac313f1c393618d) Thanks [@cheunjm](https://github.com/cheunjm)! - cd retries `eas upload` and the Firebase distribute twice after a failure, so a network blip no longer throws away a finished native build.
+
 ## 1.5.5
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # .github
 
+## 1.6.0
+
+### Minor Changes
+
+- [#198](https://github.com/arami-works/.github/pull/198) [`4006147`](https://github.com/arami-works/.github/commit/4006147c3b36dc0758f166132ed454f428cd30c9) Thanks [@cheunjm](https://github.com/cheunjm)! - The production gate no longer requires `ci / gate` on the tag commit: the release button runs CI before it deploys, and the tag must match a develop deploy. Caller templates move CI into the Pull request workflow and the release button (renamed Release develop), so app repos run no CI on pushes to main.
+
 ## 1.5.9
 
 ### Patch Changes

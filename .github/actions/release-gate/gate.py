@@ -4,7 +4,7 @@
   gate.py --sha SHA --version X.Y.Z [--require-e2e]   (--tag is accepted and ignored)
 
 Needs GH_TOKEN (gh, `actions: read`) and a full-history checkout. Fails in this order: not
-on main; `ci / gate` not green on the SHA; no develop deploy in the SHA's first-parent
+on main; no develop deploy in the SHA's first-parent
 history, 100 commits back at most (a deploy is a workflow_dispatch run of
 release-candidate.yml on the default branch at that commit with a successful
 `develop-status` job; commit statuses are never read); code differs from the newest such
@@ -12,6 +12,10 @@ commit (the tested commit) beyond version fields, CHANGELOG.md, .changeset/ and 
 (wiki merges land after every push and ship nowhere);
 (--require-e2e) the tested commit has no run with a successful `e2e-status` job.
 Every failure message ends in `press the release button first`.
+
+The SHA's own CI is not read: the release button runs CI and refuses to deploy a commit
+whose `ci / gate` is not green, so the tested commit passed CI, and the SHA may differ
+from it only in the files listed above.
 """
 
 import argparse
@@ -22,10 +26,8 @@ import subprocess
 import sys
 import urllib.parse
 
-CI_CHECK = "ci / gate"
 DEVELOP_JOB = "develop-status"
 E2E_JOB = "e2e-status"
-CI_APP_ID = 15368
 RELEASE_WORKFLOW_FILE = "release-candidate.yml"
 RELEASE_WORKFLOW = ".github/workflows/" + RELEASE_WORKFLOW_FILE
 SEARCH_DEPTH = 100
@@ -242,17 +244,6 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
     repo = repo or os.environ.get("GITHUB_REPOSITORY", "")
     if not on_main(cwd, sha):
         return fail(f"{sha} is not on main: {HINT}")
-
-    q = urllib.parse.urlencode({"check_name": CI_CHECK})
-    runs = api(f"repos/{repo}/commits/{sha}/check-runs?{q}").get("check_runs", [])
-    runs = [
-        r
-        for r in runs
-        if r.get("name") == CI_CHECK and (r.get("app") or {}).get("id") == CI_APP_ID
-    ]
-    latest = max(runs, key=lambda r: r.get("id", 0), default=None)
-    if not latest or latest.get("conclusion") != "success":
-        return fail(f"`{CI_CHECK}` is not green on {sha}: {HINT}")
 
     deploys = Deploys(api, repo)
     try:

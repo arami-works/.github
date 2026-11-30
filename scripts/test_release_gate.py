@@ -282,17 +282,13 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not on main: press the release button first", err)
 
-    def test_ci_gate_not_success_fails(self):
-        self.check_runs[0]["conclusion"] = "failure"
+    def test_tag_needs_no_ci_check_of_its_own(self):
+        # CI runs in the release button before it deploys (INF-1983), so a tag whose
+        # code equals a develop deploy was tested; the tag commit itself has no CI run.
+        self.check_runs.clear()
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
-        self.assertIn("ci / gate", err)
-
-    def test_ci_gate_from_other_app_fails(self):
-        self.check_runs[0]["app"] = {"id": 1}
-        code, err = self.run_gate()
-        self.assertEqual(code, 1)
-        self.assertIn("ci / gate", err)
+        self.assertEqual(code, 0, err)
+        self.assertFalse([p for p in self.paths if "check-runs" in p])
 
     def test_no_develop_deploy_fails(self):
         self.runs.clear()

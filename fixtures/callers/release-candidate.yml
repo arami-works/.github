@@ -1,8 +1,10 @@
-name: Release candidate
+name: Release develop
 
 # The release button (INF-1983 D40, D46): copy to .github/workflows/release-candidate.yml in
-# an app repo. It computes the version, then deploys develop from the commit it runs on and
-# sets cd/develop (and cd/e2e-develop) on it, which the production button's gate reads.
+# an app repo (keep the file name: the production gate finds develop deploys by it). It runs
+# CI on the commit (`ci`, the only CI that runs on main), computes the version, then deploys
+# develop from that commit and sets cd/develop (and cd/e2e-develop) on it, which the
+# production button's gate reads. Set the `ci` inputs as in pull-request.yml.
 # Default the checkboxes to what the repo has: backend (Supabase), app (Expo), web (Vercel),
 # storybook (a design-system repo); e2e is on in both buttons.
 
@@ -43,7 +45,15 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/ci.yml@v1
+    with:
+      preset: node
+
   cut:
+    needs: ci
     uses: arami-works/.github/.github/workflows/release-candidate.yml@v1
     permissions:
       contents: write

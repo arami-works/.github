@@ -269,7 +269,7 @@ jobs:
       ignore_pending_migrations: true
       eas_runner: ubuntu-latest
       scripts_ref: ${{ github.event.pull_request.head.sha }}
-      expect_failure: "`ci / gate` is not green on"
+      expect_failure: "no develop deploy before"
 
   # backend is off and the fixture has a migration the stub lists as missing remotely.
   cd-pending-migrations:

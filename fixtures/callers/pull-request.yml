@@ -1,6 +1,8 @@
-# Pull request: every PR automation in one workflow (INF-1983), so the Actions
-# sidebar lists one entry instead of four. Copy to .github/workflows/pull-request.yml.
+# Pull request: every PR check and automation in one workflow (INF-1983), so the Actions
+# sidebar lists one entry. Copy to .github/workflows/pull-request.yml.
 #
+#   ci          `ci / gate`, a required check: keep the job id. Set the preset and slot
+#               overrides for the repo (the release button's `ci` job takes the same)
 #   labels      decision-log label on opened feat/ and fix/ PRs
 #   changeset   `changeset / check`, a required check: keep the job id
 #   migrations  SQL risk scan; exits early when no migration changed
@@ -17,6 +19,17 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    if: github.event.action != 'closed'
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/ci.yml@v1
+    with:
+      preset: node
+
   labels:
     if: github.event.action == 'opened'
     permissions:

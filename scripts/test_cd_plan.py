@@ -417,6 +417,7 @@ class Inf2151Test(unittest.TestCase):
         r = subprocess.run(
             [sys.executable, str(SCRIPT), "latest-tag"],
             input="refs/tags/v1.4.0\nrefs/tags/v1.4.1\n", capture_output=True, text=True,
+            env={k: v for k, v in __import__("os").environ.items() if k != "GITHUB_OUTPUT"},
         )
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("tag=v1.4.1", r.stdout)

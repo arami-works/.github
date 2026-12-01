@@ -1,0 +1,56 @@
+# Production: the production button (INF-1983 D41, D46; INF-2151), modelled on starlog. Copy
+# to .github/workflows/production.yml. It deploys the newest stable vX.Y.Z tag; `cd / plan`
+# runs the release gate first (the tag's code must match what Develop last deployed, with a
+# green develop e2e when e2e is ticked). Every box starts off. For a native release, press
+# once with web off and again with only web after the stores approve.
+name: Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: "Deploy the Supabase backend"
+        type: boolean
+        default: false
+      app:
+        description: "Build, distribute and submit the app"
+        type: boolean
+        default: false
+      web:
+        description: "Deploy the web build to Vercel"
+        type: boolean
+        default: false
+      storybook:
+        description: "Deploy Storybook"
+        type: boolean
+        default: false
+      e2e:
+        description: "Run the smoke flows against production"
+        type: boolean
+        default: false
+
+# One production deploy at a time; a second press waits instead of cancelling a running one.
+concurrency:
+  group: cd-master
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cd:
+    uses: arami-works/.github/.github/workflows/cd.yml@v1
+    permissions:
+      contents: read
+      actions: read # the gate reads the Develop runs' jobs
+    secrets: inherit
+    with:
+      environment: master
+      backend: ${{ inputs.backend }}
+      app: ${{ inputs.app }}
+      web: ${{ inputs.web }}
+      storybook: ${{ inputs.storybook }}
+      e2e: ${{ inputs.e2e }}
+      store_submit: true
+      # firebase_groups: testers
+      # slack_channel: C0123456789

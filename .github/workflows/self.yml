@@ -47,6 +47,10 @@ jobs:
       preset: shell
       working_directory: fixtures/shell
       paths_ignore: ""
+      # Exercises the migrations step (fetch at the PR head, run `check`); a PR that
+      # touches these fixtures gets the full report.
+      migration_paths: "fixtures/expo/supabase/migrations/**"
+      scripts_ref: ${{ github.event.pull_request.head.sha }}
 
   red:
     uses: ./.github/workflows/ci.yml

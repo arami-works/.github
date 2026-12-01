@@ -15,25 +15,13 @@ name: Checks
 # matched by `paths_ignore` (fnmatch globs, one per line). Otherwise the gate passes
 # without running anything. Other events always run. An empty `paths_ignore` always runs.
 #
-# This file sets no `permissions:`; callers grant `contents: read`, plus
-# `checks: write` when `test_reports` is true. Callers also run on push to the
-# default branch: the release button needs `ci / gate` on its HEAD.
+# `migration_paths` adds a `migrations` step on pull requests (INF-2151 D3): risk report
+# in the job summary, and a failure on an unmarked contract change or a contract
+# migration without a minor changeset.
 #
-#   name: Checks
-#   on:
-#     pull_request:
-#       types: [opened, synchronize, reopened, ready_for_review]
-#     push:
-#       branches: [main]
-#   permissions:
-#     contents: read
-#   jobs:
-#     ci:
-#       uses: arami-works/.github/.github/workflows/ci.yml@v1
-#       secrets: inherit
-#       with:
-#         preset: node
-#         typecheck_command: npm run check-types
+# This file sets no `permissions:`; callers grant `contents: read`, plus
+# `checks: write` when `test_reports` is true. Callers run it as job `ci` in their PR
+# workflow and in the develop button (fixtures/callers/pr.yml, develop.yml).
 
 on:
   workflow_call:
@@ -140,6 +128,20 @@ on:
         type: string
         required: false
         default: ""
+      migration_paths:
+        description: >-
+          Newline-separated globs of SQL migrations (e.g. supabase/migrations/**). On pull
+          requests that change one, the `migrations` step writes a risk report to the job
+          summary and fails on an unmarked contract change or a contract migration without
+          a minor changeset (INF-2151 D3). Empty turns the step off.
+        type: string
+        required: false
+        default: ""
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch contract_check.py from (tag, branch or SHA)"
+        type: string
+        required: false
+        default: "v1"
       expect_failure:
         description: "Self-test only: gate passes only if a slot failed"
         type: boolean
@@ -299,6 +301,32 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"failed={' '.join(failed)}\n")
           PY
+      - name: Migrations
+        id: migrations
+        if: ${{ !cancelled() && inputs.migration_paths != '' && github.event_name == 'pull_request' && steps.resolve.outcome == 'success' }}
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MIGRATION_PATHS: ${{ inputs.migration_paths }}
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          # contract_check.py lives in arami-works/.github (public), at `scripts_ref`.
+          dir="$(mktemp -d "$RUNNER_TEMP/arami-github.XXXXXX")"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          base="$(git merge-base "$BASE_SHA" HEAD)"
+          echo "::group::migrations"
+          code=0
+          python3 "$dir/scripts/contract_check.py" check --base "$base" --head HEAD \
+            --paths "$MIGRATION_PATHS" --summary "$GITHUB_STEP_SUMMARY" || code=$?
+          echo "::endgroup::"
+          if [ "$code" -ne 0 ]; then
+            echo "| migrations | failed |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=migrations::migrations failed"
+            exit 1
+          fi
+          echo "| migrations | passed |" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test results
         if: ${{ always() && inputs.test_reports && steps.resolve.outputs.has_test == 'true' }}
         uses: actions/upload-artifact@v7
@@ -337,13 +365,15 @@ jobs:
           RESOLVE: ${{ steps.resolve.outcome }}
           SETUP_OK: ${{ steps.run.outcome != 'failure' && steps.run.outcome != 'cancelled' }}
           FAILED: ${{ steps.run.outputs.failed }}
+          MIGRATIONS: ${{ steps.migrations.outcome }}
           EXPECT_FAILURE: ${{ inputs.expect_failure }}
           JOB_STATUS: ${{ job.status }}
         working-directory: .
         run: |
-          # A failed slot, or a failed setup before the slots ran, fails the gate.
-          # No slots to run (all paths ignored, or every slot off) passes.
+          # A failed slot, a failed migrations step, or a failed setup before the slots ran,
+          # fails the gate. No slots to run (all paths ignored, or every slot off) passes.
           if [ "$RESOLVE" != "success" ]; then echo "::error::could not resolve slots"; exit 1; fi
+          if [ "$MIGRATIONS" = "failure" ]; then FAILED="${FAILED:+$FAILED }migrations"; fi
           failed=false
           if [ -n "$FAILED" ] || [ "$SETUP_OK" != "true" ]; then failed=true; fi
           if [ "$SLOTS" != "[]" ] && [ -z "$FAILED" ] && [ "$JOB_STATUS" != "success" ]; then failed=true; fi

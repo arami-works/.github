@@ -246,3 +246,62 @@ class ChangesetCliTest(GitCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RiskTest(unittest.TestCase):
+    def test_rules_and_exclusions(self):
+        d = diff_for("m/1.sql", [
+            "drop table a;",
+            "create index i on a (b);",
+            "create index concurrently j on a (b);",
+            "alter table a add column c int not null default 0;",
+            "-- truncate a;",
+            "delete from a where id = 1;",
+        ])
+        got = [(sev, loc) for sev, loc, _, _ in cc.risks(d)]
+        self.assertEqual(got, [("CRITICAL", "m/1.sql:1"), ("HIGH", "m/1.sql:6"), ("MEDIUM", "m/1.sql:2")])
+
+    def test_snippet_has_no_backticks(self):
+        d = diff_for("m/1.sql", ["truncate `a`;"])
+        self.assertEqual(cc.risks(d)[0][3], "truncate 'a';")
+
+
+class CheckCliTest(GitCase):
+    def check(self, *extra):
+        return self.run_cli("check", "--base", self.base, "--head", "HEAD", "--paths", "supabase/migrations/**", *extra)
+
+    def test_no_migration_passes(self):
+        self.write("src/a.ts", "x\n")
+        self.commit("code")
+        code, out = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("No migration files changed.", out)
+
+    def test_additive_passes_and_reports(self):
+        summary = Path(self.repo, "summary.md")
+        self.write("supabase/migrations/1.sql", "create index i on a (b);\n")
+        self.commit("m")
+        code, out = self.check("--summary", str(summary))
+        self.assertEqual(code, 0)
+        self.assertIn("**MEDIUM** `supabase/migrations/1.sql:1`", summary.read_text())
+
+    def test_unmarked_contract_fails(self):
+        self.write("supabase/migrations/1.sql", "drop table a;\n")
+        self.commit("m")
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn(ERR("supabase/migrations/1.sql:1"), out)
+
+    def test_marked_contract_needs_minor(self):
+        self.write("supabase/migrations/1.sql", "-- contract: safe after v1.1.0\ndrop table a;\n")
+        self.write(".changeset/x.md", '---\n"app": patch\n---\n\nChange.\n')
+        self.commit("m")
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("a contract migration needs a minor changeset", out)
+
+    def test_marked_contract_with_minor_passes(self):
+        self.write("supabase/migrations/1.sql", "-- contract: safe after v1.1.0\ndrop table a;\n")
+        self.write(".changeset/x.md", '---\n"app": minor\n---\n\nChange.\n')
+        self.commit("m")
+        self.assertEqual(self.check()[0], 0)

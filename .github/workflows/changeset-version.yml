@@ -112,6 +112,8 @@ on:
 
 jobs:
   version:
+    # Shows as `Main / version / bump` in the Main caller (INF-2151 D8).
+    name: bump
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Generate GitHub App token

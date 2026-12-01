@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Plan helpers for cd.yml (INF-1983 D40, D44, D46). Stdlib only.
 
-cd_plan.py validate --environment E [--tag T] [--ref R] --fallback-sha S
+cd_plan.py validate --environment E [--tag T] [--ref R] --fallback-sha S [backend=true ...]
     Checks the button's inputs and writes `environment`, `tag` and `checkout`
     (the ref to check out) to $GITHUB_OUTPUT. An empty environment deploys nothing.
+    With target=value pairs, a deploy with nothing ticked fails (INF-2151 D11).
+cd_plan.py latest-tag
+    Reads tag refs (refs/tags/vX.Y.Z, one per line) from stdin and writes the newest
+    stable one as `tag` to $GITHUB_OUTPUT; none fails.
 cd_plan.py version --environment E [--tag T] --sha S
     Run in the checkout. Writes `version` and `message` (the OTA message):
     master: the tag's X.Y.Z, which must equal package.json; message = the tag.
@@ -15,8 +19,9 @@ cd_plan.py migrations --fail-on local-only|remote-only [--warn-only] [--require-
     guard). remote-only: remote history with no local file (D23). Exits 1 when any
     are found, unless --warn-only. --require-rows (local migration files exist):
     zero parsed rows exits 1, even with --warn-only.
-cd_plan.py checklist --dry-run true|false backend=true app=false ...
-    Prints the checklist table (also to $GITHUB_STEP_SUMMARY).
+cd_plan.py checklist --dry-run true|false [--platforms app=android,ios] backend=true app=false ...
+    Prints the checklist table (also to $GITHUB_STEP_SUMMARY); a ticked target with
+    platforms shows them, e.g. `yes (android, ios)`.
 """
 
 from __future__ import annotations
@@ -62,11 +67,17 @@ def next_version(name: str, version: str, changesets: list[str]) -> str:
     return f"{major}.{minor}.{patch}" if pre else f"{major}.{minor}.{patch + 1}"
 
 
-def validate(environment: str, tag: str, ref: str, fallback_sha: str) -> dict:
+def validate(
+    environment: str, tag: str, ref: str, fallback_sha: str, targets: dict | None = None
+) -> dict:
     if environment == "":
         return {"environment": "", "tag": "", "checkout": ""}
     if environment not in ("develop", "master"):
         raise PlanError(f"environment must be develop or master, got {environment!r}")
+    if targets is not None and not any(targets.get(t) == "true" for t in TARGETS):
+        raise PlanError(
+            "nothing ticked: tick at least one of " + ", ".join(TARGETS)
+        )
     if environment == "master":
         if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
             raise PlanError(
@@ -144,14 +155,31 @@ def remote_only(rows):
     return [remote for local, remote in rows if remote and not local]
 
 
-def checklist_table(targets: dict, dry_run: bool) -> str:
+def checklist_table(targets: dict, dry_run: bool, platforms: dict | None = None) -> str:
+    platforms = platforms or {}
     lines = ["| Step | Runs |", "|---|---|"]
     for t in TARGETS:
         on = targets.get(t) == "true"
-        lines.append(
-            f"| {t} | {('yes (dry run)' if dry_run else 'yes') if on else 'no'} |"
-        )
+        notes = [p.strip() for p in platforms.get(t, "").split(",") if p.strip()]
+        if dry_run:
+            notes.append("dry run")
+        cell = ("yes" + (f" ({', '.join(notes)})" if notes else "")) if on else "no"
+        lines.append(f"| {t} | {cell} |")
     return "\n".join(lines)
+
+
+def latest_tag(refs: list[str]) -> str:
+    """Newest stable vX.Y.Z among tag refs; prerelease and other tags are ignored."""
+    best = None
+    for ref in refs:
+        m = re.fullmatch(r"(?:refs/tags/)?v(\d+)\.(\d+)\.(\d+)", ref.strip())
+        if m:
+            key = tuple(int(x) for x in m.groups())
+            if best is None or key > best[0]:
+                best = (key, "v%d.%d.%d" % key)
+    if best is None:
+        raise PlanError("no vX.Y.Z tag yet: merge a Version PR first")
+    return best[1]
 
 
 def write_outputs(values: dict) -> None:
@@ -179,6 +207,8 @@ def main(argv: list[str]) -> int:
     v.add_argument("--tag", default="")
     v.add_argument("--ref", default="")
     v.add_argument("--fallback-sha", required=True)
+    v.add_argument("targets", nargs="*")
+    sub.add_parser("latest-tag")
     ver = sub.add_parser("version")
     ver.add_argument("--environment", required=True)
     ver.add_argument("--tag", default="")
@@ -191,15 +221,21 @@ def main(argv: list[str]) -> int:
                    help="local migration files exist: zero parsed rows is an error, never a pass")
     c = sub.add_parser("checklist")
     c.add_argument("--dry-run", default="false")
+    c.add_argument("--platforms", action="append", default=[])
     c.add_argument("targets", nargs="*")
     args = ap.parse_args(argv)
 
     try:
         if args.cmd == "validate":
-            out = validate(args.environment, args.tag, args.ref, args.fallback_sha)
+            targets = dict(t.split("=", 1) for t in args.targets) if args.targets else None
+            out = validate(args.environment, args.tag, args.ref, args.fallback_sha, targets)
             if not out["environment"]:
                 print("::notice::environment is empty: nothing deploys")
             write_outputs(out)
+        elif args.cmd == "latest-tag":
+            tag = latest_tag(sys.stdin.read().splitlines())
+            print(f"latest tag: {tag}")
+            write_outputs({"tag": tag})
         elif args.cmd == "version":
             pkg = json.loads(Path("package.json").read_text())
             out = release_version(
@@ -240,7 +276,8 @@ def main(argv: list[str]) -> int:
                 return 0 if args.warn_only else 1
         elif args.cmd == "checklist":
             targets = dict(t.split("=", 1) for t in args.targets)
-            table = checklist_table(targets, args.dry_run == "true")
+            platforms = dict(p.split("=", 1) for p in args.platforms)
+            table = checklist_table(targets, args.dry_run == "true", platforms)
             print(table)
             summary = os.environ.get("GITHUB_STEP_SUMMARY")
             if summary:

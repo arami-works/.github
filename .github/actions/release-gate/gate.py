@@ -5,12 +5,12 @@
 
 Needs GH_TOKEN (gh, `actions: read`) and a full-history checkout. Fails in this order: not
 on main; no develop deploy in the SHA's first-parent
-history, 100 commits back at most (a deploy is a workflow_dispatch run of
-release-candidate.yml on the default branch at that commit with a successful
-`develop-status` job; commit statuses are never read); code differs from the newest such
+history, 100 commits back at most (a deploy is a workflow_dispatch run of the develop
+button, develop.yml or release-candidate.yml, on the default branch at that commit whose
+jobs prove it: see `deployed`; commit statuses are never read); code differs from the newest such
 commit (the tested commit) beyond version fields, CHANGELOG.md, .changeset/ and openwiki/
 (wiki merges land after every push and ship nowhere);
-(--require-e2e) the tested commit has no run with a successful `e2e-status` job.
+(--require-e2e) the tested commit has no run whose e2e jobs prove it (see `tested`).
 Every failure message ends in `press the release button first`.
 
 The SHA's own CI is not read: the release button runs CI and refuses to deploy a commit
@@ -28,8 +28,11 @@ import urllib.parse
 
 DEVELOP_JOB = "develop-status"
 E2E_JOB = "e2e-status"
-RELEASE_WORKFLOW_FILE = "release-candidate.yml"
-RELEASE_WORKFLOW = ".github/workflows/" + RELEASE_WORKFLOW_FILE
+# The develop button's file: develop.yml (INF-2151), or release-candidate.yml before it.
+RELEASE_WORKFLOW_FILES = ["develop.yml", "release-candidate.yml"]
+RELEASE_WORKFLOWS = {".github/workflows/" + f for f in RELEASE_WORKFLOW_FILES}
+TARGETS = ("backend", "app", "web")
+BAD = ("failure", "cancelled", "timed_out")
 SEARCH_DEPTH = 100
 HINT = "press the release button first"
 MISSING = object()
@@ -77,12 +80,12 @@ def run_path(run):
 
 
 class Deploys:
-    """Develop deploys proven by the jobs of release-button runs, never by commit statuses.
+    """Develop deploys proven by the jobs of develop-button runs, never by commit statuses.
 
     A commit status can be posted by any job token, so it proves nothing. A run of the
-    repo's release-candidate.yml, dispatched on the default branch at the commit, whose
-    cd.yml `develop-status` (or `e2e-status`) job succeeded, does. The run's own conclusion
-    is not checked: a failing Storybook leaves the deploy standing.
+    repo's develop.yml or release-candidate.yml, dispatched on the default branch at the
+    commit, whose cd.yml jobs prove it (`deployed`, `tested`), does. The run's own
+    conclusion is not checked: a failing Storybook leaves the deploy standing.
     """
 
     def __init__(self, api, repo):
@@ -110,6 +113,16 @@ class Deploys:
             self._jobs[run_id] = out.get("jobs", [])
         return self._jobs[run_id]
 
+    def workflow_files(self):
+        """The develop button files this repo has (a missing file is not an API error)."""
+        if not hasattr(self, "_files"):
+            out = self._get(f"repos/{self.repo}/actions/workflows?per_page=100")
+            paths = {w.get("path") for w in out.get("workflows", [])}
+            self._files = [
+                f for f in RELEASE_WORKFLOW_FILES if ".github/workflows/" + f in paths
+            ]
+        return self._files
+
     def runs(self, sha):
         branch = self.default_branch()
         q = urllib.parse.urlencode(
@@ -120,28 +133,66 @@ class Deploys:
                 "per_page": 100,
             }
         )
-        out = self._get(
-            f"repos/{self.repo}/actions/workflows/{RELEASE_WORKFLOW_FILE}/runs?{q}"
-        )
-        runs = [
-            r
-            for r in out.get("workflow_runs", [])
-            if r.get("event") == "workflow_dispatch"
-            and run_path(r) == RELEASE_WORKFLOW
-            and r.get("head_sha") == sha
-            and r.get("head_branch") == branch
-        ]
+        runs = []
+        for f in self.workflow_files():
+            out = self._get(f"repos/{self.repo}/actions/workflows/{f}/runs?{q}")
+            runs += [
+                r
+                for r in out.get("workflow_runs", [])
+                if r.get("event") == "workflow_dispatch"
+                and run_path(r) in RELEASE_WORKFLOWS
+                and r.get("head_sha") == sha
+                and r.get("head_branch") == branch
+            ]
         return sorted(runs, key=lambda r: r.get("created_at", ""), reverse=True)
 
-    def succeeded(self, sha, job_suffix):
-        """True when a qualifying run on sha has a successful job named `... / <job_suffix>`."""
-        for run in self.runs(sha):
-            for job in self.jobs(run.get("id")):
-                if (job.get("name") or "").endswith(f"/ {job_suffix}") and job.get(
-                    "conclusion"
-                ) == "success":
-                    return True
+    def deployed(self, sha):
+        return any(deployed(self.jobs(r.get("id"))) for r in self.runs(sha))
+
+    def tested(self, sha):
+        return any(tested(self.jobs(r.get("id"))) for r in self.runs(sha))
+
+
+def named(jobs, suffix):
+    """Jobs whose name is `<caller job> / <suffix>` exactly (so `plan (dry run)` is not `plan`)."""
+    return [j for j in jobs if (j.get("name") or "").split(" / ", 1)[-1] == suffix]
+
+
+def legacy(jobs):
+    """Runs from before INF-2151 carry the status jobs; their proof is those jobs."""
+    return bool(named(jobs, DEVELOP_JOB) or named(jobs, E2E_JOB))
+
+
+def real_plan(jobs):
+    """cd.yml names the plan job `plan (dry run)` in a dry run, so only a real run has `plan`."""
+    return any(j.get("conclusion") == "success" for j in named(jobs, "plan"))
+
+
+def deployed(jobs):
+    """A develop deploy: a real plan, at least one of backend/app/web succeeded, none failed.
+
+    cd.yml names the app job `app (e2e build)` when only e2e is ticked, so a test build alone
+    never counts. Storybook never counts (R14)."""
+    if legacy(jobs):
+        return any(j.get("conclusion") == "success" for j in named(jobs, DEVELOP_JOB))
+    if not real_plan(jobs):
         return False
+    results = [j.get("conclusion") for t in TARGETS for j in named(jobs, t)]
+    return "success" in results and not any(r in BAD for r in results)
+
+
+def tested(jobs):
+    """Green develop e2e: a real plan, at least one `e2e / <platform>` job succeeded, none failed."""
+    if legacy(jobs):
+        return any(j.get("conclusion") == "success" for j in named(jobs, E2E_JOB))
+    if not real_plan(jobs):
+        return False
+    results = [
+        j.get("conclusion")
+        for j in jobs
+        if (j.get("name") or "").split(" / ")[-2:-1] == ["e2e"]
+    ]
+    return "success" in results and not any(r in BAD for r in results)
 
 
 def tested_commit(deploys, cwd, sha):
@@ -151,7 +202,7 @@ def tested_commit(deploys, cwd, sha):
     ).stdout.split()
     for c in commits:
         try:
-            if deploys.succeeded(c, DEVELOP_JOB):
+            if deploys.deployed(c):
                 return c
         except UnverifiedDeploys as e:
             raise UnverifiedDeploys(
@@ -258,7 +309,7 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
 
     if require_e2e:
         try:
-            e2e_ok = deploys.succeeded(tested, E2E_JOB)
+            e2e_ok = deploys.tested(tested)
         except UnverifiedDeploys:
             return fail(f"could not verify develop deploys on {tested[:7]}: {HINT}")
         if not e2e_ok:

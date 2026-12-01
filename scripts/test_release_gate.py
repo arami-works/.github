@@ -54,6 +54,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.loose_runs = False
         self.status_reads = []
         self.default_branch = "main"
+        self.workflow_files = ["release-candidate.yml"]
         self.git("init", "-q", "-b", "main")
         self.write_versions("1.2.2", "1.0.0", "1.0.0")
         self.write("src.js", "one\n")
@@ -135,8 +136,15 @@ class ReleaseGateTest(unittest.TestCase):
         if "/statuses" in path:
             self.status_reads.append(path)
             return []
+        if path == "repos/o/r/actions/workflows?per_page=100":
+            return {
+                "workflows": [
+                    {"path": ".github/workflows/" + f} for f in self.workflow_files
+                ]
+            }
         m = re.fullmatch(
-            r"repos/o/r/actions/workflows/release-candidate\.yml/runs\?(.*)", path
+            r"repos/o/r/actions/workflows/(?:develop|release-candidate)\.yml/runs\?(.*)",
+            path,
         )
         if m:
             q = urllib.parse.parse_qs(m.group(1))
@@ -492,6 +500,64 @@ class ReleaseGateTest(unittest.TestCase):
         self.runs.clear()
         self.assert_no_develop_deploy()
         self.assertEqual(self.status_reads, [])
+
+
+
+    # INF-2151 D10: develop.yml runs prove a deploy by their target jobs, not status jobs.
+    def press(self, jobs, sha=None, path=".github/workflows/develop.yml"):
+        """Replace the setUp deploy with one new-style develop button run."""
+        self.runs.clear()
+        if "develop.yml" not in self.workflow_files:
+            self.workflow_files = ["develop.yml", "release-candidate.yml"]
+        rid = self.deploy(sha or self.dev_sha, path=path)
+        self.jobs[rid] = [{"name": f"cd / {n}", "conclusion": c} for n, c in jobs]
+        return rid
+
+    def test_targets_prove_deploy(self):
+        self.press([("plan", "success"), ("backend", "skipped"), ("app", "success"), ("web", "success")])
+        self.assertEqual(self.run_gate()[0], 0)
+
+    def test_old_file_name_with_new_jobs_counts(self):
+        self.press([("plan", "success"), ("web", "success")], path=".github/workflows/release-candidate.yml")
+        self.assertEqual(self.run_gate()[0], 0)
+
+    def test_dry_run_does_not_count(self):
+        self.press([("plan (dry run)", "success"), ("app", "success"), ("web", "success")])
+        self.assert_no_develop_deploy()
+
+    def test_e2e_build_alone_does_not_count(self):
+        self.press([("plan", "success"), ("app (e2e build)", "success"), ("e2e / android", "success")])
+        self.assert_no_develop_deploy()
+
+    def test_failed_target_does_not_count(self):
+        self.press([("plan", "success"), ("backend", "success"), ("web", "failure")])
+        self.assert_no_develop_deploy()
+
+    def test_failed_plan_does_not_count(self):
+        self.press([("plan", "failure"), ("web", "skipped")])
+        self.assert_no_develop_deploy()
+
+    def test_storybook_alone_does_not_count(self):
+        self.press([("plan", "success"), ("storybook", "success")])
+        self.assert_no_develop_deploy()
+
+    def test_e2e_jobs_prove_tested(self):
+        self.press([("plan", "success"), ("app", "success"), ("e2e / android", "success"),
+                    ("e2e / ios", "success"), ("e2e / web", "skipped")])
+        self.assertEqual(self.run_gate(require_e2e=True)[0], 0)
+
+    def test_failed_e2e_platform_fails(self):
+        self.press([("plan", "success"), ("app", "success"), ("e2e / android", "success"),
+                    ("e2e / ios", "failure")])
+        code, err = self.run_gate(require_e2e=True)
+        self.assertEqual(code, 1)
+        self.assertIn("has no green develop e2e", err)
+
+    def test_only_existing_workflow_files_are_queried(self):
+        self.workflow_files = ["develop.yml"]
+        self.press([("plan", "success"), ("web", "success")])
+        self.assertEqual(self.run_gate()[0], 0)
+        self.assertFalse(any("release-candidate.yml/runs" in p for p in self.paths))
 
 
 if __name__ == "__main__":

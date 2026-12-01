@@ -1,5 +1,21 @@
 # .github
 
+## 1.7.0
+
+### Minor Changes
+
+- [#203](https://github.com/arami-works/.github/pull/203) [`cae6bc0`](https://github.com/arami-works/.github/commit/cae6bc046d883158dfcc79b7817bb5326331f257) Thanks [@cheunjm](https://github.com/cheunjm)! - `cd.yml`: `plan` runs the develop checks the release button's `cut` job ran and fails when nothing is ticked; production with no `tag` deploys the newest stable `vX.Y.Z`; `e2e_platforms` defaults to `platforms`; the checklist shows platforms; the `develop-status` and `e2e-status` jobs are gone. The release gate accepts `develop.yml` and proves deploys from the target jobs, still accepting the old proof.
+
+- [#202](https://github.com/arami-works/.github/pull/202) [`cd6ae37`](https://github.com/arami-works/.github/commit/cd6ae3776af325e9048cf65f595e6c6d39385783) Thanks [@cheunjm](https://github.com/cheunjm)! - `ci.yml` takes `migration_paths`: on pull requests a `migrations` step writes the risk report to the job summary and fails the gate on an unmarked contract change or a contract migration without a minor changeset.
+
+- [#204](https://github.com/arami-works/.github/pull/204) [`20e66a2`](https://github.com/arami-works/.github/commit/20e66a2617e72728c94e40c26908f65ea54a7841) Thanks [@cheunjm](https://github.com/cheunjm)! - `decision-dispatch.yml` also dispatches merged `feat/` and `fix/` branches without the label; `notify-merge.yml` skips wiki and Version PR merges; `openwiki-update.yml` skips when nothing but the wiki, changesets, the changelog or Version merges landed since its last update; the Version PR job is named `bump`.
+
+### Patch Changes
+
+- [#200](https://github.com/arami-works/.github/pull/200) [`c94f2b0`](https://github.com/arami-works/.github/commit/c94f2b07859ae79553e54c7ffe3d374125b88a27) Thanks [@cheunjm](https://github.com/cheunjm)! - Manage pipeline secrets for the new arami-works/app-updates repo.
+
+- [#205](https://github.com/arami-works/.github/pull/205) [`42fc62c`](https://github.com/arami-works/.github/commit/42fc62ce41fa4d1b9bd0552d6820d66ea19403fc) Thanks [@cheunjm](https://github.com/cheunjm)! - Caller templates follow starlog: `PR`, `Main`, `Develop` and `Production`, with every button box off by default and no `tag` input; docs updated.
+
 ## 1.6.0
 
 ### Minor Changes

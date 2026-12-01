@@ -1,0 +1,44 @@
+# PR: every pull request check and automation in one workflow (INF-1983, INF-2151), modelled
+# on starlog. Copy to .github/workflows/pr.yml.
+#
+#   ci          `ci / gate`, a required check: keep the job id. Set the preset and slot
+#               overrides for the repo (develop.yml's `ci` job takes the same). With
+#               `migration_paths` it also runs the migration checks (D3).
+#   changeset   `changeset / check`, a required check: keep the job id
+#   decisions   decision-log dispatch when a feat/ or fix/ PR merges (D4)
+#
+# Drop `migration_paths` in a repo without Supabase migrations.
+name: PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    if: github.event.action != 'closed'
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/ci.yml@v1
+    secrets: inherit
+    with:
+      preset: node
+      migration_paths: "supabase/migrations/**/*.sql"
+
+  changeset:
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/changeset-check.yml@v1
+
+  decisions:
+    if: github.event.action == 'closed'
+    permissions: {}
+    uses: arami-works/.github/.github/workflows/decision-dispatch.yml@v1
+    secrets: inherit

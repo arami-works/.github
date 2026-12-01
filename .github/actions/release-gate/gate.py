@@ -171,14 +171,28 @@ def real_plan(jobs):
 def deployed(jobs):
     """A develop deploy: a real plan, at least one of backend/app/web succeeded, none failed.
 
-    cd.yml names the app job `app (e2e build)` when only e2e is ticked, so a test build alone
-    never counts. Storybook never counts (R14)."""
+    The app job also runs with e2e alone (the test build); it counts only when its
+    `Deployed` step succeeded. Storybook never counts (R14)."""
     if legacy(jobs):
         return any(j.get("conclusion") == "success" for j in named(jobs, DEVELOP_JOB))
     if not real_plan(jobs):
         return False
     results = [j.get("conclusion") for t in TARGETS for j in named(jobs, t)]
-    return "success" in results and not any(r in BAD for r in results)
+    if any(r in BAD for r in results):
+        return False
+    return any(
+        j.get("conclusion") == "success" and (t != "app" or distributed(j))
+        for t in TARGETS
+        for j in named(jobs, t)
+    )
+
+
+def distributed(job):
+    """The app job's `Deployed` step runs only when the app box was ticked."""
+    return any(
+        s.get("name") == "Deployed" and s.get("conclusion") == "success"
+        for s in job.get("steps") or []
+    )
 
 
 def tested(jobs):

@@ -510,11 +510,19 @@ class ReleaseGateTest(unittest.TestCase):
         if "develop.yml" not in self.workflow_files:
             self.workflow_files = ["develop.yml", "release-candidate.yml"]
         rid = self.deploy(sha or self.dev_sha, path=path)
-        self.jobs[rid] = [{"name": f"cd / {n}", "conclusion": c} for n, c in jobs]
+        self.jobs[rid] = [
+            {
+                "name": f"cd / {n.split('+')[0]}",
+                "conclusion": c,
+                # "app+deployed": the app job with its Deployed step green (the box was ticked)
+                "steps": [{"name": "Deployed", "conclusion": "success"}] if n.endswith("+deployed") else [],
+            }
+            for n, c in jobs
+        ]
         return rid
 
     def test_targets_prove_deploy(self):
-        self.press([("plan", "success"), ("backend", "skipped"), ("app", "success"), ("web", "success")])
+        self.press([("plan", "success"), ("backend", "skipped"), ("app+deployed", "success"), ("web", "success")])
         self.assertEqual(self.run_gate()[0], 0)
 
     def test_old_file_name_with_new_jobs_counts(self):
@@ -526,8 +534,12 @@ class ReleaseGateTest(unittest.TestCase):
         self.assert_no_develop_deploy()
 
     def test_e2e_build_alone_does_not_count(self):
-        self.press([("plan", "success"), ("app (e2e build)", "success"), ("e2e / android", "success")])
+        self.press([("plan", "success"), ("app", "success"), ("e2e / android", "success")])
         self.assert_no_develop_deploy()
+
+    def test_ticked_app_alone_counts(self):
+        self.press([("plan", "success"), ("backend", "skipped"), ("app+deployed", "success"), ("web", "skipped")])
+        self.assertEqual(self.run_gate()[0], 0)
 
     def test_failed_target_does_not_count(self):
         self.press([("plan", "success"), ("backend", "success"), ("web", "failure")])
@@ -542,12 +554,12 @@ class ReleaseGateTest(unittest.TestCase):
         self.assert_no_develop_deploy()
 
     def test_e2e_jobs_prove_tested(self):
-        self.press([("plan", "success"), ("app", "success"), ("e2e / android", "success"),
+        self.press([("plan", "success"), ("app+deployed", "success"), ("e2e / android", "success"),
                     ("e2e / ios", "success"), ("e2e / web", "skipped")])
         self.assertEqual(self.run_gate(require_e2e=True)[0], 0)
 
     def test_failed_e2e_platform_fails(self):
-        self.press([("plan", "success"), ("app", "success"), ("e2e / android", "success"),
+        self.press([("plan", "success"), ("app+deployed", "success"), ("e2e / android", "success"),
                     ("e2e / ios", "failure")])
         code, err = self.run_gate(require_e2e=True)
         self.assertEqual(code, 1)

@@ -32,7 +32,8 @@ name: CD
 #
 # The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
 # at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
-# green. The app job is named `app (e2e build)` when only e2e is ticked, so it never counts.
+# green. The app job counts only when its `Deployed` step ran (the app box was ticked): it
+# also runs with e2e alone, to make the test build.
 #
 # A failed backend skips app, web and e2e. storybook waits for web but runs whatever web's
 # result, and its own failure blocks nothing (R14). e2e runs only when app, and web if
@@ -502,8 +503,7 @@ jobs:
           if [ -n "$(ls -A supabase/functions 2>/dev/null)" ]; then supabase functions deploy --use-api --yes; fi
 
   app:
-    # Named `app (e2e build)` when only e2e is ticked: the gate counts only `app` as a deploy.
-    name: ${{ inputs.app && 'app' || 'app (e2e build)' }}
+    name: app
     needs: [plan, backend]
     # Runs with e2e alone too: e2e needs the test build of the current fingerprint.
     if: ${{ !failure() && !cancelled() && (inputs.app || inputs.e2e) && needs.plan.outputs.environment != '' }}
@@ -749,6 +749,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+
+      # The production gate counts the app job as a deploy only when this step succeeded
+      # (INF-2151 D10): the job also runs with e2e alone, to provide the test build.
+      - name: Deployed
+        if: inputs.app && !inputs.dry_run
+        run: echo "app distributed for ${{ needs.plan.outputs.environment }}"
   web:
     name: web
     needs: [plan, backend]

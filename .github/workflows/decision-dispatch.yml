@@ -39,9 +39,13 @@ on:
 jobs:
   dispatch:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    # A merged feat/ or fix/ branch, or a PR labelled decision-log (INF-2151 D4: the
+    # auto-label workflow only added that label from the same branch prefixes).
     if: >
-      github.event.pull_request.merged == true &&
-      contains(github.event.pull_request.labels.*.name, 'decision-log')
+      github.event.pull_request.merged == true && (
+        startsWith(github.event.pull_request.head.ref, 'feat/') ||
+        startsWith(github.event.pull_request.head.ref, 'fix/') ||
+        contains(github.event.pull_request.labels.*.name, 'decision-log'))
     steps:
       - name: Generate GitHub App token
         id: app-token

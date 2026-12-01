@@ -51,6 +51,12 @@ jobs:
           # A GitHub merge commit's own subject is only "Merge pull request #N from ...";
           # the PR title is the first line of its body.
           subject=$(git log -1 --pretty=format:'%s')
+          # Wiki and Version PR merges ship nothing on their own (INF-2151 D6).
+          case "$subject" in
+            "docs: update OpenWiki"*|"chore: version packages"*)
+              echo "Skipping: $subject"
+              exit 0 ;;
+          esac
           if [[ "$subject" == "Merge pull request #"* ]]; then
             title=$(git log -1 --pretty=format:'%b' | sed -n '1p')
             number=${subject#Merge pull request #}

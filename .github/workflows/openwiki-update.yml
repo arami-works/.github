@@ -102,8 +102,43 @@ permissions:
 jobs:
   # Job 1 runs the untrusted agent: read-only token, nothing to publish with. It hands the
   # generated docs to job 2 as an artifact and nothing else.
+  # INF-2151 D7: callers run the wiki nightly; skip when nothing but the wiki, changesets,
+  # the changelog or Version PR merges landed since the commit the wiki was built from.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Anything new since the last wiki update?
+        id: check
+        env:
+          INIT: ${{ inputs.init }}
+        run: |
+          set -euo pipefail
+          run=true
+          last="$(python3 -c 'import json; print(json.load(open("openwiki/.last-update.json")).get("gitHead", ""))' 2>/dev/null || true)"
+          if [ "$INIT" != "true" ] && [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; then
+            subjects="$(git log --format=%s "$last..HEAD" -- . ':(exclude)openwiki' ':(exclude).changeset' ':(exclude)CHANGELOG.md')"
+            if [ -z "$(printf '%s\n' "$subjects" | grep -v '^chore: version packages' | grep -v '^$' || true)" ]; then
+              run=false
+              echo "No changes since ${last:0:7} beyond the wiki, changesets, changelog and Version merges; skipping."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   generate:
     name: generate
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ vars.OPENWIKI_RUNNER || inputs.runner }}
     timeout-minutes: 120
     permissions:
@@ -206,8 +241,8 @@ jobs:
   # allowlisted regular files, then guards, scans, opens the PR and merges.
   publish:
     name: publish
-    needs: generate
-    if: ${{ !cancelled() }}
+    needs: [changes, generate]
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
     # Hosted by default: this job holds the write token and needs no model, so it never
     # shares the persistent Studio runner with the agent.
     runs-on: ${{ inputs.publish_runner || 'ubuntu-latest' }}

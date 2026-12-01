@@ -367,3 +367,57 @@ class MigrationListV3Test(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Inf2151Test(unittest.TestCase):
+    """INF-2151 D11/D12: nothing ticked fails, latest tag, platforms in the checklist."""
+
+    OFF = {"backend": "false", "app": "false", "web": "false", "storybook": "false", "e2e": "false"}
+
+    def test_nothing_ticked_fails(self):
+        for env in ("develop", "master"):
+            with self.subTest(env=env), self.assertRaisesRegex(cd_plan.PlanError, "nothing ticked"):
+                cd_plan.validate(env, "v1.4.0" if env == "master" else "", "", SHA, dict(self.OFF))
+
+    def test_one_tick_passes(self):
+        out = cd_plan.validate("develop", "", "", SHA, dict(self.OFF, web="true"))
+        self.assertEqual(out["environment"], "develop")
+
+    def test_empty_environment_needs_no_tick(self):
+        self.assertEqual(cd_plan.validate("", "", "", SHA, dict(self.OFF))["environment"], "")
+
+    def test_latest_tag_is_newest_stable(self):
+        refs = ["refs/tags/v1.4.0", "refs/tags/v1.10.0", "refs/tags/v1.9.9",
+                "refs/tags/v2.0.0-rc.1", "refs/tags/v1.4.0-next.3", "refs/tags/version"]
+        self.assertEqual(cd_plan.latest_tag(refs), "v1.10.0")
+
+    def test_latest_tag_none_fails(self):
+        with self.assertRaisesRegex(cd_plan.PlanError, "no vX.Y.Z tag"):
+            cd_plan.latest_tag(["refs/tags/v2.0.0-rc.1"])
+
+    def test_checklist_shows_platforms(self):
+        table = cd_plan.checklist_table(
+            dict(self.OFF, app="true", e2e="true"), False,
+            {"app": "android,ios", "e2e": "android"},
+        )
+        self.assertIn("| app | yes (android, ios) |", table)
+        self.assertIn("| e2e | yes (android) |", table)
+        self.assertIn("| web | no |", table)
+
+    def test_cli_nothing_ticked(self):
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), "validate", "--environment", "develop",
+             "--fallback-sha", SHA, *("%s=false" % t for t in cd_plan.TARGETS)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("::error::nothing ticked", r.stdout)
+
+    def test_cli_latest_tag(self):
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), "latest-tag"],
+            input="refs/tags/v1.4.0\nrefs/tags/v1.4.1\n", capture_output=True, text=True,
+            env={k: v for k, v in __import__("os").environ.items() if k != "GITHUB_OUTPUT"},
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("tag=v1.4.1", r.stdout)

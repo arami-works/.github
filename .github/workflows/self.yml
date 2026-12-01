@@ -204,7 +204,6 @@ jobs:
   cd-develop:
     permissions:
       contents: read
-      statuses: write
       checks: read
     uses: ./.github/workflows/cd.yml
     with:
@@ -226,7 +225,6 @@ jobs:
   cd-empty:
     permissions:
       contents: read
-      statuses: write
       checks: read
     uses: ./.github/workflows/cd.yml
     with:
@@ -240,37 +238,21 @@ jobs:
       storybook: true
       e2e: true
 
-  latest-tag:
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - id: tag
-        env:
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: |
-          tag="$(git ls-remote --tags --refs "$REPO_URL" 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
-          echo "latest stable tag: $tag"
-          [ -n "$tag" ]
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-  # This repo's own latest release has no develop deploy behind it, so the master gate must
-  # refuse it. The called workflow cannot be inverted from here, so cd.yml's expect_failure
+  # No tag: cd resolves this repo's newest stable vX.Y.Z (INF-2151 D11). That release has
+  # no develop deploy behind it, so the master gate must refuse it. The called workflow cannot be inverted from here, so cd.yml's expect_failure
   # does it: plan passes only when the gate failed. This repo's checks run on pull requests
   # only, so a release commit has no `ci / gate` and the gate stops at its second check.
   cd-master-gate:
-    needs: latest-tag
     permissions:
       contents: read
-      statuses: write
       checks: read
       actions: read
     uses: ./.github/workflows/cd.yml
     with:
       environment: master
-      tag: ${{ needs.latest-tag.outputs.tag }}
       dry_run: true
       ignore_pending_migrations: true
+      web: true
       eas_runner: ubuntu-latest
       scripts_ref: ${{ github.event.pull_request.head.sha }}
       expect_failure: "no develop deploy before"
@@ -279,7 +261,6 @@ jobs:
   cd-pending-migrations:
     permissions:
       contents: read
-      statuses: write
       checks: read
     uses: ./.github/workflows/cd.yml
     with:
@@ -289,12 +270,12 @@ jobs:
       eas_runner: ubuntu-latest
       scripts_ref: ${{ github.event.pull_request.head.sha }}
       migration_list_stub: supabase/migration-list.json
+      web: true
       expect_failure: "1 local migration is not on the remote database"
 
   cd-pending-migrations-ignored:
     permissions:
       contents: read
-      statuses: write
       checks: read
     uses: ./.github/workflows/cd.yml
     with:
@@ -305,6 +286,7 @@ jobs:
       scripts_ref: ${{ github.event.pull_request.head.sha }}
       migration_list_stub: supabase/migration-list.json
       ignore_pending_migrations: true
+      web: true
 
   # expect_failure must never turn a failed guard into a pass on a real run. A called
   # workflow's failure cannot be inverted here, so this checks cd.yml's three conditions.
@@ -323,8 +305,6 @@ jobs:
           grep -qF "if: inputs.expect_failure != '' && !inputs.dry_run" "$f" || { echo "::error::the real-run refusal step is missing"; exit 1; }
           grep -qF "expect_failure is for dry runs" "$f" || { echo "::error::the refusal message is missing"; exit 1; }
           grep -qF "if: inputs.expect_failure != '' && inputs.dry_run" "$f" || { echo "::error::Expected failure step is not dry_run-gated"; exit 1; }
-          for job in develop-status e2e-status; do
-            line="$(awk -v j="  $job:" '$0 == j {f=1} f && /^    runs-on:/ {exit} f && /^    if:/ {g=1} f && g {print}' "$f")"
-            case "$line" in *'!inputs.dry_run'*) ;; *) echo "::error::$job is not skipped in dry runs"; exit 1 ;; esac
-          done
+          # The gate counts only a job named exactly `plan` (INF-2151 D10).
+          grep -qF "name: "'$'"{{ inputs.dry_run && 'plan (dry run)' || 'plan' }}" "$f" || { echo "::error::plan is not renamed in dry runs"; exit 1; }
           echo "expect_failure is inert outside dry runs"

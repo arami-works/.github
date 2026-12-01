@@ -1,21 +1,22 @@
 name: CD
 
-# Shared deploy for app repos (INF-1983 D40-D46). A repo's two buttons call it in the
-# same run that presses them:
-#   release button     environment: develop, ref: <sha>   (release-candidate.yml's `ref` output)
-#   production button  environment: master,  tag: vX.Y.Z  (the Version PR's release tag)
+# Shared deploy for app repos (INF-1983 D40-D46, INF-2151). A repo's two buttons call it in
+# the same run that presses them (fixtures/callers/develop.yml, production.yml):
+#   Develop     environment: develop   deploys the commit the button runs on, after its `ci` job
+#   Production  environment: master    deploys `tag`, or the newest stable vX.Y.Z when empty
 # An empty environment deploys nothing; cd has no push or tag trigger.
 #
 # The checkboxes (backend, app, web, storybook, e2e) pick what runs, always in this order:
 #
-#   plan ── backend ──┬── app ──┬── e2e ── e2e-status                    (develop)
+#   plan ── backend ──┬── app ──┬── e2e
 #                     └── web ──┴── storybook
-#   develop-status: after backend, app and web, each one that is ticked  (develop)
 #
-#   plan            checks the inputs, computes the version and the OTA message, prints the
-#                   checklist. With backend off, migrations missing from the remote database
-#                   fail it unless ignore_pending_migrations is ticked. On master it then runs the
+#   plan            checks the inputs (at least one box ticked; develop: the default branch and
+#                   not in changesets pre mode), computes the version and the OTA message, prints
+#                   the checklist. With backend off, migrations missing from the remote database
+#                   fail it unless ignore_pending_migrations is set. On master it then runs the
 #                   release gate (D46); a failed gate fails plan and skips every target.
+#                   In a dry run the job is named `plan (dry run)`, so the gate never counts it.
 #   backend         supabase link; migration list (remote-only history fails, D23); db push;
 #                   functions deploy.
 #   app             Doppler EXPO_PUBLIC_* -> the EAS environment, expo.version = version, then
@@ -27,16 +28,18 @@ name: CD
 #   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
 #   storybook       <storybook_build_command>, vercel deploy storybook-static.
 #   e2e             e2e-maestro.yml on the test builds; master runs only flows tagged smoke.
-#   develop-status  commit status cd/develop on the deployed commit; e2e-status sets
-#   e2e-status      cd/e2e-develop. The production gate reads these two jobs, not the statuses (D46).
-#                   Both are skipped in dry runs, so a dry run never counts as a deploy.
 #   notify          one Slack post when slack_channel is set, whatever the results.
 #
+# The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
+# at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
+# green. The app job counts only when its `Deployed` step ran (the app box was ticked): it
+# also runs with e2e alone, to make the test build.
+#
 # A failed backend skips app, web and e2e. storybook waits for web but runs whatever web's
-# result, and its own failure blocks nothing (not even cd/develop, R14). e2e runs only when
-# app, and web if ticked, succeeded.
-# dry_run: every job prints its commands and writes nothing (no deploy, build, upload, sync
-# or status); the e2e job is skipped. The app fingerprint and build lookup are read-only and
+# result, and its own failure blocks nothing (R14). e2e runs only when app, and web if
+# ticked, succeeded.
+# dry_run (self-test): every job prints its commands and writes nothing (no deploy, build,
+# upload or sync); the e2e job is skipped. The app fingerprint and build lookup are read-only and
 # run when EXPO_TOKEN is set.
 #
 # GitHub Environments develop and master hold the deploy values (D14, D22.4):
@@ -48,25 +51,8 @@ name: CD
 #            FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 #            APPLE_TEAM_ID, APPLE_TEAM_TYPE (optional, for EAS-managed iOS signing)
 #
-# No `permissions:` here; callers grant contents: read, statuses: write, checks: read (and
-# actions: read on the production button, where the master gate reads the develop runs' jobs).
-#
-#   jobs:
-#     cut:
-#       uses: arami-works/.github/.github/workflows/release-candidate.yml@v1
-#       permissions: {contents: read, checks: read}
-#     cd:
-#       needs: cut
-#       uses: arami-works/.github/.github/workflows/cd.yml@v1
-#       permissions: {contents: read, statuses: write, checks: read}
-#       secrets: inherit
-#       with:
-#         environment: develop
-#         ref: ${{ needs.cut.outputs.ref }}
-#         backend: ${{ inputs.backend }}
-#         app: ${{ inputs.app }}
-#         web: ${{ inputs.web }}
-#         e2e: ${{ inputs.e2e }}
+# No `permissions:` here; callers grant contents: read (and actions: read on the production
+# button, where the master gate reads the develop runs' jobs and the latest tag).
 
 on:
   workflow_call:
@@ -76,7 +62,7 @@ on:
         type: string
         default: ""
       tag:
-        description: "master: the vX.Y.Z tag to check out and deploy"
+        description: "master: the vX.Y.Z tag to deploy. Empty deploys the newest stable vX.Y.Z tag"
         type: string
         default: ""
       ref:
@@ -136,9 +122,9 @@ on:
         type: boolean
         default: false
       e2e_platforms:
-        description: "e2e platforms: android, ios (comma-separated)"
+        description: "e2e platforms: android, ios, web (comma-separated). Empty uses `platforms`"
         type: string
-        default: "android,ios"
+        default: ""
       e2e_flows:
         type: string
         default: ".maestro"
@@ -223,7 +209,8 @@ env:
 
 jobs:
   plan:
-    name: plan
+    # The gate counts only a job named exactly `plan`, so a dry run never proves a deploy.
+    name: ${{ inputs.dry_run && 'plan (dry run)' || 'plan' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Only the pending-migrations guard reads Environment secrets (SUPABASE_*). The name is
@@ -254,16 +241,56 @@ jobs:
           git -C "$dir" checkout -q FETCH_HEAD
           echo "CD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
 
+      # Production with no tag deploys the newest stable vX.Y.Z (INF-2151 D11).
+      - name: Resolve tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$ENVIRONMENT" != "master" ] || [ -n "$TAG" ]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/git/matching-refs/tags/v" -q '.[].ref' \
+            | python3 "$CD_SCRIPTS/cd_plan.py" latest-tag
+
       - name: Check inputs
         id: validate
         env:
           ENVIRONMENT: ${{ inputs.environment }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
           REF: ${{ inputs.ref }}
           FALLBACK_SHA: ${{ github.sha }}
+          BACKEND: ${{ inputs.backend }}
+          APP: ${{ inputs.app }}
+          WEB: ${{ inputs.web }}
+          STORYBOOK: ${{ inputs.storybook }}
+          E2E: ${{ inputs.e2e }}
         run: |
           python3 "$CD_SCRIPTS/cd_plan.py" validate --environment "$ENVIRONMENT" --tag "$TAG" \
-            --ref "$REF" --fallback-sha "$FALLBACK_SHA"
+            --ref "$REF" --fallback-sha "$FALLBACK_SHA" \
+            "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
+
+      # INF-2151 D9: the guards the develop button's `cut` job ran. CI on the commit is the
+      # caller's own `ci` job, which `cd` needs.
+      - name: Develop checks
+        if: steps.validate.outputs.environment == 'develop'
+        env:
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::$REF is not the default branch; a real run would stop here"
+            else
+              echo "::error::develop deploys only from $DEFAULT_BRANCH; run the button on $DEFAULT_BRANCH"
+              exit 1
+            fi
+          fi
 
       - uses: actions/checkout@v7
         if: steps.validate.outputs.environment != ''
@@ -282,6 +309,11 @@ jobs:
           ENVIRONMENT: ${{ steps.validate.outputs.environment }}
           TAG: ${{ steps.validate.outputs.tag }}
         run: |
+          if [ "$ENVIRONMENT" = "develop" ] && [ -f .changeset/pre.json ] \
+            && [ "$(python3 -c 'import json; print(json.load(open(".changeset/pre.json")).get("mode", ""))')" = "pre" ]; then
+            echo "::error::the repo is in changesets pre mode (.changeset/pre.json); leave pre mode before deploying develop"
+            exit 1
+          fi
           sha="$(git rev-parse HEAD)"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if compgen -G 'supabase/migrations/*.sql' > /dev/null; then echo "migrations=true" >> "$GITHUB_OUTPUT"; fi
@@ -381,6 +413,8 @@ jobs:
           WEB: ${{ inputs.web }}
           STORYBOOK: ${{ inputs.storybook }}
           E2E: ${{ inputs.e2e }}
+          PLATFORMS: ${{ inputs.platforms }}
+          E2E_PLATFORMS: ${{ (inputs.e2e_platforms || inputs.platforms) }}
         run: |
           mode=""
           if [ "$DRY_RUN" = "true" ]; then mode=" (dry run)"; fi
@@ -391,6 +425,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$ENVIRONMENT" ]; then BACKEND=false APP=false WEB=false STORYBOOK=false E2E=false; fi
           python3 "$CD_SCRIPTS/cd_plan.py" checklist --dry-run "$DRY_RUN" \
+            --platforms "app=$PLATFORMS" --platforms "e2e=$E2E_PLATFORMS" \
             "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
 
   backend:
@@ -656,7 +691,7 @@ jobs:
           PLATFORMS: ${{ inputs.platforms }}
           APP: ${{ inputs.app }}
           E2E: ${{ inputs.e2e }}
-          E2E_PLATFORMS: ${{ inputs.e2e_platforms }}
+          E2E_PLATFORMS: ${{ (inputs.e2e_platforms || inputs.platforms) }}
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
@@ -686,7 +721,7 @@ jobs:
           if [ -n "${CD_PLAY_KEY_LINK:-}" ]; then rm -f "$CD_PLAY_KEY_LINK"; fi
 
       - name: Upload Android test build
-        if: inputs.e2e && !inputs.dry_run && contains(inputs.e2e_platforms, 'android')
+        if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'android')
         uses: actions/upload-artifact@v7
         with:
           name: e2e-app-android
@@ -695,7 +730,7 @@ jobs:
           retention-days: 7
 
       - name: Upload iOS test build
-        if: inputs.e2e && !inputs.dry_run && contains(inputs.e2e_platforms, 'ios')
+        if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'ios')
         uses: actions/upload-artifact@v7
         with:
           name: e2e-app-ios
@@ -714,6 +749,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+
+      # The production gate counts the app job as a deploy only when this step succeeded
+      # (INF-2151 D10): the job also runs with e2e alone, to provide the test build.
+      - name: Deployed
+        if: inputs.app && !inputs.dry_run
+        run: echo "app distributed for ${{ needs.plan.outputs.environment }}"
   web:
     name: web
     needs: [plan, backend]
@@ -850,66 +891,13 @@ jobs:
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v1
     secrets: inherit
     with:
-      platforms: ${{ inputs.e2e_platforms }}
+      platforms: ${{ (inputs.e2e_platforms || inputs.platforms) }}
       app-artifact: e2e-app
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}
       install-command: ${{ inputs.install_command }}
       node-version: ${{ inputs.node_version }}
-
-  # D46: the proof the production gate reads, posted with the job token so it comes from
-  # github-actions[bot]. R14: it needs every ticked deploy target among backend, app and web
-  # to have succeeded. Storybook never counts, and app counts only when its box is ticked
-  # (not when the job ran only to make the e2e build).
-  develop-status:
-    name: develop-status
-    needs: [plan, backend, app, web]
-    if: >-
-      always() && !inputs.dry_run && needs.plan.result == 'success' && needs.plan.outputs.environment == 'develop' &&
-      (inputs.backend || inputs.app || inputs.web) &&
-      (!inputs.backend || needs.backend.result == 'success') &&
-      (!inputs.app || needs.app.result == 'success') &&
-      (!inputs.web || needs.web.result == 'success')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Set cd/develop
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ needs.plan.outputs.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          CONTEXT: cd/develop
-          DESCRIPTION: develop deployed
-        run: |
-          cmd=(gh api -X POST "repos/$REPO/statuses/$SHA" -f state=success -f "context=$CONTEXT"
-            -f "target_url=$RUN_URL" -f "description=$DESCRIPTION")
-          if [ "$DRY_RUN" = "true" ]; then echo "[dry run] ${cmd[*]}"; exit 0; fi
-          "${cmd[@]}" > /dev/null
-          echo "$CONTEXT = success on $SHA"
-
-  e2e-status:
-    name: e2e-status
-    needs: [plan, e2e]
-    if: always() && !inputs.dry_run && needs.e2e.result == 'success' && needs.plan.outputs.environment == 'develop'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Set cd/e2e-develop
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ needs.plan.outputs.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          CONTEXT: cd/e2e-develop
-          DESCRIPTION: develop e2e passed
-        run: |
-          gh api -X POST "repos/$REPO/statuses/$SHA" -f state=success -f "context=$CONTEXT" \
-            -f "target_url=$RUN_URL" -f "description=$DESCRIPTION" > /dev/null
-          echo "$CONTEXT = success on $SHA"
 
   # One post per run, whatever happened. The checklist lines are the jobs' own results
   # ("off" when the box was not ticked); a Slack failure only warns.
@@ -926,7 +914,7 @@ jobs:
           SLACK_CHANNEL: ${{ inputs.slack_channel }}
           REPOSITORY: ${{ github.repository }}
           ENVIRONMENT: ${{ inputs.environment }}
-          TARGET: ${{ inputs.tag || inputs.ref || github.sha }}
+          TARGET: ${{ needs.plan.outputs.tag || needs.plan.outputs.sha || inputs.ref || github.sha }}
           DRY_RUN: ${{ inputs.dry_run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PLAN: ${{ needs.plan.result }}

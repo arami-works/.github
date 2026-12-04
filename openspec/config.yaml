@@ -1,0 +1,14 @@
+schema: spec-driven
+
+context: |
+  Shared reusable GitHub Actions workflows, composite actions and templates for
+  arami-works repos. Callers pin workflows by major tag (@v2), so a spec describes
+  the workflow_call contract: inputs, jobs, check names and gates.
+  This repo's own PR CI is .github/workflows/self.yml.
+
+rules:
+  proposal:
+    - Name the Linear issue in Why.
+  specs:
+    - Verify every requirement against the workflow YAML or scripts before writing it; never spec planned behavior as shipped.
+    - Name checks as the caller sees them (`<caller job> / <called job>`).

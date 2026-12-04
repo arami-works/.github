@@ -284,3 +284,14 @@ jobs:
           # The gate counts only a job named exactly `plan` (INF-2151 D10).
           grep -qF "name: "'$'"{{ inputs.dry_run && 'plan (dry run)' || 'plan' }}" "$f" || { echo "::error::plan is not renamed in dry runs"; exit 1; }
           echo "expect_failure is inert outside dry runs"
+
+  openspec:
+    name: openspec / validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check-openspec

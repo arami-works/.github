@@ -1,8 +1,11 @@
-# Decisions: Unified CI check naming and reusable CI workflows
+## Context
+
+Migrated from `docs/specs/2026-11-21-INF-1853-ci-naming/decisions.md`. Decision numbers and tags are unchanged.
+
 
 Numbers are never reused, renumbered or deleted. Reverse a decision by adding a new entry that supersedes it.
 
-## D1: Scope covers every check from our own workflows
+### D1: Scope covers every check from our own workflows
 - **Problem:** Rename only the shared workflows' checks, or every check in every repo.
 - **Options:** A: shared workflows and their callers only; B: everything, including repo-local jobs.
 - **Choice:** B.
@@ -11,7 +14,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** high
 
-## D2: Every check is `<area> / <action>`, lowercase
+### D2: Every check is `<area> / <action>`, lowercase
 - **Problem:** Which pattern, and does it apply to repo-local jobs.
 - **Options:** A: `<area> / <action>` for shared checks, plain words for local jobs; B: `<area> / <action>` for all; C: flat names without a slash.
 - **Choice:** B. Repo-local jobs become `ci / lint`, `ci / test` and so on.
@@ -20,7 +23,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** high
 
-## D3: One reusable CI workflow per stack
+### D3: One reusable CI workflow per stack
 - **Problem:** How repo-local CI becomes reusable.
 - **Options:** A: one workflow per stack with boolean-toggled jobs and overridable commands; B: one workflow per job; C: leave repo-specific jobs local.
 - **Choice:** A for the shared jobs, plus C for repo-specific logic (prisma, docker, schema, e2e), which stays local but follows the naming. Accepted via "continue".
@@ -29,7 +32,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** high
 
-## D4: One required gate per repo, `ci / gate`
+### D4: One required gate per repo, `ci / gate`
 - **Problem:** What Mergify and branch protection require.
 - **Options:** A: one aggregate job; B: list every job.
 - **Choice:** A. Mergify requires `ci / gate` and `changeset / check`.
@@ -38,7 +41,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** high
 
-## D5: Area and action vocabulary
+### D5: Area and action vocabulary
 - **Problem:** The words used for areas and actions.
 - **Options:** Accept the proposed table or edit words.
 - **Choice:** Accepted as proposed:
@@ -64,7 +67,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** med
 - **Labels:** revisit (exact `autofix / <step>` words not yet checked against ci-autofix's internal jobs)
 
-## D6: Title Case workflow names, with a dual-name transition
+### D6: Title Case workflow names, with a dual-name transition
 - **Problem:** Workflow `name:` style, and how to rename safely given `ci-autofix` triggers on the names `CI` and `changeset`.
 - **Options:** A: Title Case area words, shared renames first with `ci-autofix` accepting old and new names, then per-repo PRs, then remove old names; B: one coordinated sweep.
 - **Choice:** A.
@@ -73,7 +76,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** high
 
-## D7: App-created checks are excluded
+### D7: App-created checks are excluded
 - **Problem:** Mergify, Codecov and Chromatic checks have names we do not control.
 - **Options:** A: exclude them; B: wrap them in our own workflows.
 - **Choice:** A. The convention applies to our own workflows only.
@@ -82,7 +85,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** low
 
-## D8: First cut is `ci-node.yml` only
+### D8: First cut is `ci-node.yml` only
 - **Problem:** Which stacks get a shared workflow first.
 - **Options:** A: `ci-node.yml` first for six Node repos; shell and Python repos rename local jobs only; B: all three stacks at once.
 - **Choice:** A.
@@ -91,7 +94,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** med
 
-## D9: `ci-node.yml` defaults to `ubuntu-latest`
+### D9: `ci-node.yml` defaults to `ubuntu-latest`
 - **Problem:** Where CI runs by default, given one job at a time per Studio runner.
 - **Options:** A: `runner` input, then `CI_RUNNER` variable, then `ubuntu-latest`; B: Studio by default; C: always hosted.
 - **Choice:** `ubuntu-latest` by default, with a `runner` input to override. The `CI_RUNNER` variable is not consulted for CI.
@@ -101,7 +104,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** med
 - **Labels:** revisit (measure real Studio CI times first)
 
-## D10: Delivery order and tracking
+### D10: Delivery order and tracking
 - **Problem:** How to ship a change that spans every repo.
 - **Options:** A: spec, then convention PR, then stacked code PRs in `.github`, then one PR per repo, tracked by one Linear parent with a child per step; B: code straight away.
 - **Choice:** A. Accepted via "continue".
@@ -110,7 +113,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** low
 
-## D11: Action words for autofix, wiki and release, and local job names
+### D11: Action words for autofix, wiki and release, and local job names
 - **Problem:** D5 left the `autofix / <step>` words open (marked revisit), and reading the shared files showed `wiki / update` and `release / publish` do not match how those workflows are built.
 - **Options:** A: keep D5's words; B: derive them from the real jobs.
 - **Choice:** B.
@@ -127,7 +130,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Labels:** revisit
 - **Supersedes:** part of D5 (the autofix, wiki and release rows)
 
-## D12: ci-node.yml covers four Node repos, not six
+### D12: ci-node.yml covers four Node repos, not six
 - **Problem:** D8 and the plan counted crosscheck and dotclaw as Node repos. Reading their CI for INF-1859 showed otherwise.
 - **Options:** A: keep six and stretch ci-node.yml to run ruff, mypy, unittest and shellcheck; B: correct the list.
 - **Choice:** B. `ci-node.yml` covers stock-tracker, ui, arami and starlog. crosscheck (ruff, mypy, unittest) and dotclaw (shellcheck, ruff) rename their local jobs to the pattern now and move to `ci-python.yml` and `ci-shell.yml` later, like the other non-Node repos.
@@ -137,7 +140,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** low
 - **Supersedes:** part of D8 (the list of six repos)
 
-## D13: ci-node.yml interface
+### D13: ci-node.yml interface
 - **Problem:** What the shared Node CI exposes (Q11 and Q12 in the grilling session).
 - **Options:** Filtering and extras inside the shared workflow, or callers pass booleans and overrides.
 - **Choice:** Callers keep their own `paths-filter` job (named `ci / paths`) and pass `run_*` booleans. Inputs: `runner` (`ubuntu-latest`), `node_version` (`20`), `registry_scope`, `run_lint|typecheck|test|format|audit` (true), `run_build` (false), a `*_command` override per job, and `test_reports`. Secrets `PKG_READ_TOKEN` and `CODECOV_TOKEN` are optional. The `gate` job treats skipped needs as passes.
@@ -146,7 +149,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** human
 - **Impact:** med
 
-## D14: Codecov is its own input, separate from test_reports
+### D14: Codecov is its own input, separate from test_reports
 - **Problem:** D13 bundled JUnit upload, test report and Codecov under one `test_reports` flag. ui's CI sends coverage to Codecov from a `coverage` folder and has no JUnit step, while stock-tracker has both, so one flag could not serve both.
 - **Options:** A: keep one flag and make ui drop Codecov or keep its own test job; B: split into `test_reports` (JUnit upload and report) and `codecov` (plus `codecov_directory`, `codecov_flags`).
 - **Choice:** B. `codecov_directory`, when set, also uploads that directory as the `coverage` artifact, which ui does today.
@@ -156,7 +159,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** low
 - **Supersedes:** part of D13 (the `test_reports` definition)
 
-## D15: ui's gate covers only the shared jobs
+### D15: ui's gate covers only the shared jobs
 - **Problem:** `ci / gate` inside `ci-node.yml` cannot wait on a caller's other jobs, and ui has `contrast`, `chromatic` and `e2e` beyond the shared six.
 - **Options:** A: `ci / gate` covers only the shared jobs and the extras stay informational; B: add a ui-only aggregate that waits on everything.
 - **Choice:** A. Mergify in ui requires `ci / gate` and `changeset / check`.
@@ -166,7 +169,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** med
 - **Labels:** revisit
 
-## D16: ci-node.yml supports the Turborepo remote cache
+### D16: ci-node.yml supports the Turborepo remote cache
 - **Problem:** stock-tracker's scripts run through `turbo run ...` and its CI sets `TURBO_TOKEN` and `TURBO_TEAM` at workflow level. A caller's workflow-level `env` does not reach a reusable workflow, so migrating would silently drop the remote cache and slow builds.
 - **Options:** A: add an optional `turbo_team` input and `TURBO_TOKEN` secret that `ci-node.yml` sets as `env` only on the lint, typecheck, test and build command steps (not on `npm ci` or third-party action steps), and only when `turbo_team` is non-empty; B: stock-tracker keeps its own CI jobs.
 - **Choice:** A. Both are optional and empty by default, so other callers are unaffected.
@@ -176,7 +179,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** low
 - **Not done:** PR runs can still write to the remote cache, as in stock-tracker's CI today. Making PR runs read-only is a possible follow-up once the exact Turborepo setting is verified.
 
-## D17: INF-1918 repos use the shared callers, including `auto-update-branches`
+### D17: INF-1918 repos use the shared callers, including `auto-update-branches`
 - **Problem:** six repos were missed by the plan. maps-organizer, star-organizer and portfolio carried an inline `auto-update-branches` that rebases every open PR, which differs from the shared workflow (merges `main` into open non-draft same-repo PRs, never rebases).
 - **Options:** A: keep the inline copy and only rename it; B: replace it with the shared caller, as dotfiles already did in INF-1866.
 - **Choice:** B. maps-organizer, portfolio and graph-engine also call `ci-node.yml` (format and audit off, as before); mem0 and star-organizer keep local Python jobs with a new `ci / gate`.
@@ -185,7 +188,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Chosen by:** ai
 - **Impact:** low
 
-## D18: Drop the lowercase `changeset` name and rename this repo's actionlint job
+### D18: Drop the lowercase `changeset` name and rename this repo's actionlint job
 - **Problem:** D-earlier decisions kept `changeset` accepted in `ci-autofix.yml` and left `Validate workflow YAML` unrenamed until every repo was migrated and branch protection could change in the same step.
 - **Options:** A: keep both names forever; B: after every repo uses `Changeset`, accept only `Changeset`, rename the job to `ci / actionlint`, and change branch protection in two steps (require only `changeset / check`, merge, then add `ci / actionlint`).
 - **Choice:** B. A scan of every non-archived `cheunjm` repo found no workflow named `changeset`. The same step moves this repo's direct `auto-label.yml` trigger into a `labels.yml` caller, so its check reads `labels / decision-log` instead of the bare `decision-log`.
@@ -195,7 +198,7 @@ Numbers are never reused, renumbered or deleted. Reverse a decision by adding a 
 - **Impact:** med
 - **Supersedes:** the "stays `Validate workflow YAML` for now" note under the earlier ci.yml decision
 
-## D19: Decision-log dispatch becomes a shared workflow (INF-1878)
+### D19: Decision-log dispatch becomes a shared workflow (INF-1878)
 - **Problem:** 14 repos each carried an inline `dispatch-decision-log.yml` (10 distinct versions) that spliced the PR title and body into a script with `${{ }}`. actionlint flags it as script injection, and fixing it meant 14 separate edits.
 - **Options:** A: one shared `decision-dispatch.yml` and a thin caller per repo; B: patch every copy in place.
 - **Choice:** A. The check stays `decisions / dispatch` (caller job id `decisions`, shared job `dispatch`).

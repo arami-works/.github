@@ -2,5 +2,11 @@
   "name": ".github",
   "version": "2.0.0",
   "private": true,
-  "description": "Metadata only: hosts changesets versioning for this repo. No dependencies."
+  "description": "Hosts changesets versioning for this repo and the OpenSpec CLI used to validate openspec/.",
+  "scripts": {
+    "check-openspec": "openspec validate --all --strict"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.3.0"
+  }
 }

@@ -1,7 +1,7 @@
 name: Major tag
 
 # Moves the floating major tag (v1, v2, ...) to each new stable release tag, so
-# callers pinned to `@v1` pick up a release when its Version PR merges (D4).
+# callers pinned to `@v<MAJOR>` (`@v2`) pick up a release when its Version PR merges (D4).
 # Release tags are created by release.yml (`changeset git-tag`) with the
 # arami-bot token, which is what lets this workflow run. Prereleases are ignored.
 

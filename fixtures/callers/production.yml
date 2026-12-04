@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   cd:
-    uses: arami-works/.github/.github/workflows/cd.yml@v1
+    uses: arami-works/.github/.github/workflows/cd.yml@v2
     permissions:
       contents: read
       actions: read # the gate reads the Develop runs' jobs

@@ -90,7 +90,7 @@ on:
         description: "Ref of arami-works/.github to fetch the guard scripts from (tag, branch or SHA). Default v1."
         required: false
         type: string
-        default: "v1"
+        default: "v2"
       trusted-publishing:
         description: "Publish to npmjs.org with npm trusted publishing (OIDC): upgrades npm to >=11.5.1 and sets no NODE_AUTH_TOKEN. The caller must grant `id-token: write` and register its release workflow as the package's trusted publisher."
         required: false
@@ -159,7 +159,7 @@ jobs:
         run: |
           # scripts/version_with_app_json.sh runs `changeset version`, then keeps app.json in
           # step with package.json. It lives in arami-works/.github (public), at `scripts-ref`
-          # (default v1), under RUNNER_TEMP so `git add .` never commits it.
+          # (default v2), under RUNNER_TEMP so `git add .` never commits it.
           dir="$(mktemp -d "$RUNNER_TEMP/cheunjm-github.XXXXXX")"
           git init -q "$dir"
           git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"

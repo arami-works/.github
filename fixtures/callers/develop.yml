@@ -40,14 +40,14 @@ jobs:
   ci:
     permissions:
       contents: read
-    uses: arami-works/.github/.github/workflows/ci.yml@v1
+    uses: arami-works/.github/.github/workflows/ci.yml@v2
     secrets: inherit
     with:
       preset: node
 
   cd:
     needs: ci
-    uses: arami-works/.github/.github/workflows/cd.yml@v1
+    uses: arami-works/.github/.github/workflows/cd.yml@v2
     permissions:
       contents: read
     secrets: inherit

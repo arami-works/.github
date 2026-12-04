@@ -553,7 +553,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node_version }}
-          cache: ${{ hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
 
       - name: Fetch cd scripts
@@ -780,7 +782,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node_version }}
-          cache: ${{ hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
 
       - name: Dry run
@@ -850,7 +854,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node_version }}
-          cache: ${{ hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
 
       - name: Dry run

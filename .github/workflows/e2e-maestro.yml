@@ -235,7 +235,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
-          cache: npm
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
 
@@ -667,7 +669,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
-          cache: npm
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
 
@@ -896,7 +900,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node-version }}
-          cache: npm
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
 

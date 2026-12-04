@@ -140,7 +140,7 @@ on:
         description: "Ref of arami-works/.github to fetch contract_check.py from (tag, branch or SHA)"
         type: string
         required: false
-        default: "v1"
+        default: "v2"
       expect_failure:
         description: "Self-test only: gate passes only if a slot failed"
         type: boolean

@@ -25,7 +25,7 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
-    uses: arami-works/.github/.github/workflows/ci.yml@v1
+    uses: arami-works/.github/.github/workflows/ci.yml@v2
     secrets: inherit
     with:
       preset: node
@@ -35,10 +35,10 @@ jobs:
     if: github.event.action != 'closed'
     permissions:
       contents: read
-    uses: arami-works/.github/.github/workflows/changeset-check.yml@v1
+    uses: arami-works/.github/.github/workflows/changeset-check.yml@v2
 
   decisions:
     if: github.event.action == 'closed'
     permissions: {}
-    uses: arami-works/.github/.github/workflows/decision-dispatch.yml@v1
+    uses: arami-works/.github/.github/workflows/decision-dispatch.yml@v2
     secrets: inherit

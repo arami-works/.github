@@ -146,7 +146,7 @@ on:
       scripts_ref:
         description: "Ref of arami-works/.github to fetch scripts/cd_*.py from. Default v1; the self-test passes the PR head"
         type: string
-        default: "v1"
+        default: "v2"
       working_directory:
         description: "Directory of the app inside the checkout (the self-test uses fixtures/expo)"
         type: string
@@ -367,7 +367,7 @@ jobs:
           guard 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
 
       # D46: production ships what develop last deployed. gate.py comes from the fetched
-      # scripts_ref (not `uses:@v1`, which is a fixed ref), run inside the tag checkout. A
+      # scripts_ref (not `uses:@v2`, which is a fixed ref), run inside the tag checkout. A
       # failure fails plan, so every target job is skipped. A dry run runs it too: it only reads.
       - name: Master gate
         id: gate
@@ -671,7 +671,7 @@ jobs:
       - name: Acquire Studio slot
         id: lock
         if: runner.os == 'macOS' && !inputs.dry_run
-        uses: arami-works/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v2
         with:
           mode: acquire
 
@@ -709,7 +709,7 @@ jobs:
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''
-        uses: arami-works/.github/.github/actions/studio-lock@v1
+        uses: arami-works/.github/.github/actions/studio-lock@v2
         with:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
@@ -888,7 +888,7 @@ jobs:
     name: e2e
     needs: [plan, app, web]
     if: ${{ !failure() && !cancelled() && inputs.e2e && !inputs.dry_run && needs.plan.outputs.environment != '' }}
-    uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v1
+    uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
       platforms: ${{ (inputs.e2e_platforms || inputs.platforms) }}

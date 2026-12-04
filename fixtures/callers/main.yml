@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: arami-works/.github/.github/workflows/changeset-version.yml@v1
+    uses: arami-works/.github/.github/workflows/changeset-version.yml@v2
     secrets: inherit
     with:
       app-json: app.json # drop in a repo without an Expo app.json
@@ -46,7 +46,7 @@ jobs:
 
   notify:
     if: github.event_name == 'push'
-    uses: arami-works/.github/.github/workflows/notify-merge.yml@v1
+    uses: arami-works/.github/.github/workflows/notify-merge.yml@v2
     secrets: inherit
     with:
       slack_channel: C0AJD47H6R4 # #engineering-updates
@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: arami-works/.github/.github/workflows/openwiki-update.yml@v1
+    uses: arami-works/.github/.github/workflows/openwiki-update.yml@v2
     secrets: inherit
     with:
       init: ${{ inputs.init || false }}

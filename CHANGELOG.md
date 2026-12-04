@@ -1,5 +1,11 @@
 # .github
 
+## 2.0.0
+
+### Major Changes
+
+- [#219](https://github.com/arami-works/.github/pull/219) [`f0bc414`](https://github.com/arami-works/.github/commit/f0bc414165db1bf2a2e7ecf3835b644d3a2cb6ca) Thanks [@cheunjm](https://github.com/cheunjm)! - v2 removes the deprecated workflows and inputs (INF-2151 D14): `auto-label.yml`, `auto-update-branches.yml`, `db-migration-check.yml`, `ci-node.yml`, `ci-matrix.yml`, `changeset-prerelease.yml`, `release-candidate.yml`; `changeset-check.yml`'s `migration_paths` and `scripts_ref` (use `ci.yml`'s `migration_paths`); `openwiki-update.yml`'s `APP_ID`/`APP_PRIVATE_KEY` secrets and the `OPENWIKI_RUNNER` override; the release gate's `tag` input; the `workflow-templates/` (copy `fixtures/callers/` instead). Callers on `@v1` keep working; move to `@v2` by changing the ref.
+
 ## 1.8.0
 
 ### Minor Changes

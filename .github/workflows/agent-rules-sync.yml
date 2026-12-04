@@ -59,7 +59,9 @@ jobs:
             --name FIGMA-STORYBOOK --repo target)"
           echo "$changed"
           if [ -n "$changed" ] && [ -f target/.changeset/config.json ]; then
-            printf -- '---\n---\n' > target/.changeset/aramiworks-rules-sync.md
+            # One file per source commit: a fixed name already on the target's main would
+            # be rewritten unchanged, leaving the PR without a changeset.
+            printf -- '---\n---\n' > "target/.changeset/aramiworks-rules-sync-${GITHUB_SHA::7}.md"
           fi
           {
             echo "changed<<EOF"

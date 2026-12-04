@@ -1,6 +1,6 @@
 {
   "name": "aramiworks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "arami-works agent conventions: the story-figma-sync skill (Figma-first screens, Story and Figma parity) and the shared rules for the design system and product repos.",
   "author": { "name": "arami-works" },
   "repository": "https://github.com/arami-works/.github"

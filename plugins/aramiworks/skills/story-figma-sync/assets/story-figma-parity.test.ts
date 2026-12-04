@@ -8,9 +8,9 @@
 //
 // Every `*.story.tsx` under SRC has a literal title with TITLE_DEPTH segments
 // (`<Layer>/<Name>` in the design systems, `<Flow>/<Subflow>/<Screen>` in product apps and
-// landings), every story export links its own node in FIGMA_FILE_KEY through
-// `parameters.design.url`, and no two stories share a node. Runs under Jest or Vitest
-// (with `globals: true`).
+// landings), and every story export links a node in FIGMA_FILE_KEY through
+// `parameters.design.url`: the variant it renders, or the component set when it shows
+// several. Runs under Jest or Vitest (with `globals: true`).
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
@@ -104,16 +104,7 @@ it(`every story title has ${TITLE_DEPTH} segments`, () => {
   expect(wrong).toEqual([]);
 });
 
-it("every story links its own Figma node", () => {
+it("every story links a Figma node", () => {
   const missing = stories.filter((s) => !s.url || !FIGMA_URL.test(s.url)).map((s) => s.id);
   expect(missing).toEqual([]);
-});
-
-it("no two stories share a Figma node", () => {
-  const byNode = new Map<string, string[]>();
-  for (const s of stories) {
-    const node = s.url?.match(FIGMA_URL)?.[1];
-    if (node) byNode.set(node, [...(byNode.get(node) ?? []), s.id]);
-  }
-  expect([...byNode.values()].filter((ids) => ids.length > 1)).toEqual([]);
 });

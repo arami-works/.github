@@ -253,7 +253,9 @@ jobs:
         if: ${{ steps.resolve.outputs.slots != '[]' && inputs.preset == 'node' }}
         with:
           node-version: ${{ inputs.node_version }}
-          cache: npm
+          # The Studio keeps ~/.npm; restoring the Actions cache there costs ~10 min (INF-2185).
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
           registry-url: ${{ inputs.registry_scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry_scope }}

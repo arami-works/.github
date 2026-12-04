@@ -66,6 +66,8 @@ Local to this repo, not callable (no `workflow_call`): `rc-selftest.yml` (dry-ru
 - `skills/story-figma-sync/`: the Figma-first Story and Figma workflow (draft in Figma, Jace approves, then stories and code; audit; backfill; repo setup). `assets/story-figma-parity.test.ts` is the canonical parity test each repo copies, changing only `FIGMA_FILE_KEY`, `TITLE_DEPTH` and `SRC`.
 - `rules/figma-storybook.md`: the "Figma and Storybook" rules, the source for the section synced into each repo's `AGENTS.md`/`CLAUDE.md` (Codex reads those; Claude also gets the skill).
 
+`agent-rules-sync.yml` (local, not callable) runs on a push to `main` that changes `plugins/aramiworks/rules/**` and on dispatch: for each of design, starlog, giveandtake and aramiclaw it rewrites the block between `<!-- ARAMIWORKS:FIGMA-STORYBOOK:START -->` and `END` in the repo's existing `AGENTS.md` and `CLAUDE.md` (appending it when missing; a `CLAUDE.md` that imports `@AGENTS.md` is left alone) with `scripts/sync_agent_rules.py`, adds an empty changeset, and opens or updates one PR per repo on `chore/aramiworks-rules-sync` with the arami-bot token. Tests: `python3 -m unittest scripts/test_sync_agent_rules.py`.
+
 Repos enable it in their committed `.claude/settings.json` (`extraKnownMarketplaces.arami-works` with `{"source": "github", "repo": "arami-works/.github"}`, `enabledPlugins["aramiworks@arami-works"]: true`). Bump `version` in both `plugin.json` and the marketplace entry when the plugin changes. Check with `claude plugin validate .` and `claude plugin validate plugins/aramiworks`.
 
 ## Secrets and rulesets

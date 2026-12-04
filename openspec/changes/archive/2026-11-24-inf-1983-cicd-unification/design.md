@@ -1,10 +1,13 @@
-# Decisions: CI/CD unification across cheunjm repos
+## Context
+
+Migrated from `docs/specs/2026-11-24-INF-1983-cicd-unification/decisions.md`. Decision numbers and tags are unchanged.
+
 
 Numbers are never reused, renumbered or deleted. Reverse a decision by adding a new entry that supersedes it.
 
 D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answers were proposed by the AI; every choice below was made by Jace unless marked otherwise.
 
-## D1: Where CI/CD logic lives
+### D1: Where CI/CD logic lives
 - **Problem:** "Organized and set in `.github`" can mean several bars of centralization.
 - **Options:** A: all job logic in `.github`, repos keep thin callers that pass inputs and secrets only; B: A plus generated, synced callers; C: shared logic only where two or more repos duplicate it.
 - **Choice:** A.
@@ -13,7 +16,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D2: Single-repo workflows
+### D2: Single-repo workflows
 - **Problem:** Strict D1 would move one-off workflows into `.github` with a single caller.
 - **Options:** A: move everything; B: move anything reusable, keep repo-specific one-offs in their repo.
 - **Choice:** B. `auto-resolve-conflicts.yml` (identical in maps-organizer, portfolio, star-organizer) moves to `.github`; `star-organizer/organize-stars.yml` and `engineering-log/receive-entry.yml` stay.
@@ -22,7 +25,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** low
 
-## D3: Repos in scope
+### D3: Repos in scope
 - **Problem:** Local checkouts include repos that no longer exist.
 - **Options:** n/a (fact).
 - **Choice:** 12 repos: arami, claude-statusline, clipsync, conventions, dotclaw, engineering-log, maps-organizer, mem0, portfolio, star-organizer, starlog, ui. Plus `.github` itself, which dogfoods everything. `stock-tracker` is deleted (Jace). `crosscheck` no longer exists on GitHub.
@@ -31,7 +34,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** low
 
-## D4: How callers pin `.github`
+### D4: How callers pin `.github`
 - **Problem:** With all logic shared, one bad merge to `.github` breaks every repo, including production deploys.
 - **Options:** A: `@main`; B: floating major tag `@v1`, moved when the Version Packages PR merges, breaking changes as `v2`; C: SHA pins plus Renovate/Dependabot bumps.
 - **Choice:** B.
@@ -40,7 +43,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D5: CI shape across stacks
+### D5: CI shape across stacks
 - **Problem:** Repos are Node, Python, shell or mixed; six run inline CI that reinvents the paths filter and gate (named `gate` or `ci-status`).
 - **Options:** A: one workflow per stack (`ci-node`, `ci-python`, `ci-shell`); B: one stack-agnostic `ci` with fixed slots (lint, typecheck, test, format, audit, build), toolchain inputs, a `preset` for default commands, built-in paths filter and `gate`; C: extend `ci-node` with Python.
 - **Choice:** B. `ci-node` becomes a deprecated thin wrapper and is removed in `v2`. **Partly superseded by D30.1:** `ci-node` is deprecated as it is, not turned into a wrapper.
@@ -49,7 +52,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D6: Promotion model for app repos
+### D6: Promotion model for app repos
 - **Problem:** arami and starlog deploy develop on push to `main` and production on `v*` tags; ui deploys production on `release: published`.
 - **Options:** A: push to `main` → develop, `v*` tag (created by arami-bot when the Version Packages PR merges) → production; B: production on `release: published`; C: GitHub Environment approval (not available for private repos on Free).
 - **Choice:** A. ui migrates. **Partly superseded by D26:** a push to `main` no longer deploys develop.
@@ -58,7 +61,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D7: CD shape
+### D7: CD shape
 - **Problem:** EAS build, EAS update, web and Supabase deploys are separate files with no ordering, so a migration can land after the code that needs it.
 - **Options:** A: one public reusable per target; B: one `cd` orchestrator with target switches, fixed order Supabase → web → EAS, per-target reusables internal only; C: both public.
 - **Choice:** B.
@@ -67,7 +70,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D8: EAS build vs OTA update
+### D8: EAS build vs OTA update
 - **Status:** refined by D44: the fingerprint now decides whether an OTA is published; every release builds.
 - **Problem:** arami and starlog use `runtimeVersion: { policy: "fingerprint" }` but decide build-vs-update with a path filter, which misfires both ways. ui hardcodes `runtimeVersion` to `major.minor`.
 - **Options:** A: fingerprint-driven (build only if EAS has no build for the current fingerprint in that environment, then always publish the OTA); B: path filter as an input; C: `main` always OTA, `v*` always full build.
@@ -77,7 +80,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D9: Where EAS builds run
+### D9: Where EAS builds run
 - **Problem:** arami builds locally to dodge the EAS cloud quota; starlog uses cloud builds.
 - **Options:** A: cloud always; B: `eas build --local` on the Mac Studio always; C: input, default cloud.
 - **Choice:** B.
@@ -87,7 +90,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Impact:** med
 - **Labels:** revisit (if the Studio becomes a release bottleneck)
 
-## D10: Runner policy for everything else
+### D10: Runner policy for everything else
 - **Problem:** Hosted Linux minutes cost about $86 for November 2026 (17.9k min). Self-hosted jobs depend on one machine.
 - **Options:** A: hosted by default, Studio for EAS builds only; B: Studio for everything; C: per-repo `CI_RUNNER` switch.
 - **Choice:** Shared workflows keep the `runner` input → `vars.CI_RUNNER` → `ubuntu-latest` fallback, but every repo stays on hosted runners. Only jobs that need the Studio's hardware use it, hardcoded in the shared workflow (see D11, D13). arami's `CI_RUNNER=mac-studio` is removed.
@@ -96,7 +99,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D11: Remove ci-autofix
+### D11: Remove ci-autofix
 - **Problem:** `ci-autofix` agent-fix calls a local LLM through `127.0.0.1` and so needs the Studio, conflicting with D10.
 - **Options:** A: keep as a Studio exception; B: move to a cloud model; C: remove.
 - **Choice:** C. Remove `ci-autofix.yml` and its callers (claude-statusline, conventions, dotclaw, mem0, ui).
@@ -105,7 +108,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D12: openwiki runner
+### D12: openwiki runner
 - **Problem:** `openwiki-update` calls LiteLLM on the Studio's localhost via dedicated `mac-studio-*-openwiki` runners.
 - **Options:** A: keep on the Studio as a named exception; B: hosted, calling the model provider directly with a provider API key; C: remove.
 - **Choice:** B. Deregister the orphaned `mac-studio-engineering-log-openwiki` runner. **Superseded by D28.**
@@ -114,7 +117,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** low
 
-## D13: Native e2e runner
+### D13: Native e2e runner
 - **Problem:** iOS e2e needs macOS; hosted macOS bills at 10×.
 - **Options:** A: hosted macOS; B: drop iOS e2e; C: Studio.
 - **Choice:** C, extended by Jace to all native e2e: iOS and Android `e2e-maestro` jobs run on the Studio. Web e2e stays hosted.
@@ -123,7 +126,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D14: Secrets source
+### D14: Secrets source
 - **Problem:** Personal account means per-repo secrets; names have drifted (`BOT_APP_ID` vs `APP_ID`, Vercel IDs as vars in one repo and secrets in others).
 - **Options:** A: pipeline secrets with standard names in 1Password, pushed per repo by a manifest-driven sync script; app runtime env stays in Doppler; B: Doppler for everything; C: standard names, set by hand.
 - **Choice:** A. The manifest (names, `op://` refs, repo lists, never values) and the sync script live in `.github`. Values reach `gh secret set` on stdin, never argv.
@@ -132,7 +135,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D15: Validating `.github` changes
+### D15: Validating `.github` changes
 - **Problem:** The only CI here is actionlint, so shared workflow bugs surface in real repos.
 - **Options:** A: fixture projects in `.github` exercised by its own PR CI, plus a `cd` `dry_run` input; B: a sandbox repo; C: a canary repo on `@main`.
 - **Choice:** A.
@@ -141,7 +144,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D16: CD notifications
+### D16: CD notifications
 - **Problem:** Only ui posts deploy results to Slack.
 - **Options:** A: production runs plus any failure; B: every run, success and failure; C: none.
 - **Choice:** B, to the repo's existing notify-merge channel. ui's own Slack code goes away.
@@ -150,7 +153,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** low
 
-## D17: Rollout order
+### D17: Rollout order
 - **Problem:** Big bang vs phased.
 - **Options:** A: phased, one PR per repo per phase; B: big bang.
 - **Choice:** A: cleanup → `.github` foundation → CI migration ×12 → CD (starlog → arami → ui) → `v2` removes `ci-node`.
@@ -159,7 +162,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** med
 
-## D18: Enforcing the gate
+### D18: Enforcing the gate
 - **Problem:** Private repos on GitHub Free have no branch protection or rulesets (API returns 403), so `ci / gate` is advisory. Mergify's "keep up-to-date" rebase rule also collides with `auto-update-branches.yml`, which only merges.
 - **Options:** A: GitHub Pro rulesets requiring `ci / gate` and `changeset / check`, remove Mergify; B: Mergify everywhere via `extends: .github`; C: leave it unenforced.
 - **Choice:** A. Pro comes free with the GitHub Student Developer Pack (approved 2026-11-22, active about 2026-11-25). A repo gets its ruleset only after its CI migration merges and emits `ci / gate`.
@@ -168,7 +171,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 - **Chosen by:** human
 - **Impact:** high
 
-## D19: Calls made without asking
+### D19: Calls made without asking
 - **Problem:** Details the grilling left to the builder.
 - **Options:** n/a.
 - **Choice:** (1) conventions and engineering-log get the shared `ci` with non-applicable slots off, so every repo has `ci / gate`. (2) Web deploys use the Vercel CLI with prebuilt output (`vercel build` then `vercel deploy --prebuilt`), env from Doppler. (3) Rulesets are applied by a script that reads the same manifest as D14. (4) `.github` calls its own shared workflows.
@@ -179,7 +182,7 @@ D1–D18 were settled in a grilling session on 2026-11-23/24. Recommended answer
 
 D20–D23 came from the builder check on 2026-11-24.
 
-## D23: arami Supabase target
+### D23: arami Supabase target
 - **Problem:** arami has a `supabase/` directory but no deploy workflow and no `SUPABASE_*` secrets. Enabling the target means the first automated `db push` to its production database.
 - **Options:** A: enable it, gated on a clean migration-history check; B: leave it off; C: enable it without a check.
 - **Choice:** A. arami's stage-4 PR first runs `cd` with `dry_run: true`, which compares local and remote migration history (`supabase migration list --linked`). The target is enabled only if that is clean. Drift becomes its own issue.
@@ -188,7 +191,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D20: Prerelease tags and ui's `stage` environment
+### D20: Prerelease tags and ui's `stage` environment
 - **Problem:** ui uses changesets pre mode. `-dev.N` tags deploy develop, and `-rc.N` tags deploy a third environment, `stage`. Under D6 as written, any `v*` tag deploys production.
 - **Options:** A: keep `stage` as a third environment; B: drop `stage`, so prerelease tags deploy develop and only clean `vX.Y.Z` tags deploy master; C: drop pre mode.
 - **Choice:** B. This refines D6: the production trigger is a tag matching `vX.Y.Z` with no prerelease suffix. ui's `stage` EAS profile and channel, Doppler config, `DOPPLER_TOKEN_STAGE` and stage domain are removed.
@@ -197,7 +200,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D21: ui CI jobs outside the six slots
+### D21: ui CI jobs outside the six slots
 - **Problem:** ui runs `ci / contrast`, `visual / chromatic` and web e2e outside `ci-node`. Once rulesets require only `ci / gate`, these would stop blocking.
 - **Options:** A: new shared slots; B: keep them as repo-local jobs; C: fold them into existing slots; D: remove them.
 - **Choice:** Remove `ci / contrast` and `visual / chromatic` (and the Chromatic secret). Web e2e stays a separate `e2e-maestro` caller, and ui's ruleset also requires `e2e / web`.
@@ -206,7 +209,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** low
 
-## D22: Builder-check details settled by the AI
+### D22: Builder-check details settled by the AI
 - **Problem:** Gaps found by the builder check that do not change what gets built.
 - **Options:** n/a.
 - **Choice:**
@@ -223,7 +226,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** ai
 - **Impact:** low
 
-## D24: Storybook per environment
+### D24: Storybook per environment
 - **Problem:** Jace wants each app's Storybook published for both develop and master. Only ui has a Storybook today. D21 removed Chromatic as a PR check.
 - **Options:** A: `cd` deploys the Storybook to its own Vercel project per environment; B: serve it at a subpath of the app's web deploy; C: publish to Chromatic per environment.
 - **Choice:** A. The `cd` web target gains `storybook: true` and `storybook_build_command` (default `npm run storybook:build`). After the app's web deploy, it deploys the Storybook output to a separate Vercel project per environment (`<app>-storybook-develop`, `<app>-storybook-master`), with project IDs in the GitHub Environments. A Storybook failure is reported but does not block EAS. Both Storybooks may be public. D21 stands: Chromatic stays removed.
@@ -232,7 +235,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** low
 
-## D25: Stage 1 details settled by the AI
+### D25: Stage 1 details settled by the AI
 - **Problem:** Writing the stage 1 tasks found gaps the spec did not cover.
 - **Options:** n/a.
 - **Choice:**
@@ -245,7 +248,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** ai
 - **Impact:** low
 
-## D26: Develop deploys from rc tags, master only ships rc-tested code
+### D26: Develop deploys from rc tags, master only ships rc-tested code
 - **Status:** superseded: tags no longer trigger `cd` (D40), the Version PR merge no longer deploys master (D41), and rc tags and the rc gate are gone (D46).
 - **Supersedes:** D6's "push to `main` deploys develop".
 - **Problem:** Deploying develop on every push to `main` is too heavy (Jace).
@@ -263,7 +266,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D27: One release flow for every repo, with `next` and `rc` channels
+### D27: One release flow for every repo, with `next` and `rc` channels
 - **Status:** superseded: merging the Version PR no longer deploys master (D41); the `next`/`rc` channels are gone and only ui's npm `next` dist-tag remains (D46).
 - **Supersedes:** D26 point 3; extends D26's button.
 - **Problem:** ui is the published npm package `@cheunjm/ui` and uses changesets pre mode (`next`). Apps pin exact prereleases from it. D26 point 3 would have taken ui off pre mode without a way to publish prereleases. Jace wants every repo on the same flow.
@@ -282,7 +285,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D28: openwiki in every repo, on the Studio
+### D28: openwiki in every repo, on the Studio
 - **Supersedes:** D12.
 - **Problem:** openwiki's model access is the Studio's LiteLLM (`:4001`, `chatgpt/gpt-6.1-sol`), which uses Jace's ChatGPT subscription login, not an API key. Hosted runners (D12) would need a paid API key, and Jace wants openwiki in more repos, which would multiply that cost. A runner runs one job at a time, so sharing the app repos' `mac-studio` runner would queue wiki runs against EAS builds and native e2e.
 - **Options:** A: hosted with a paid API key; B: the Studio, using the subscription; C: remove openwiki.
@@ -296,7 +299,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** low
 
-## D29: Remove `auto-resolve-conflicts`
+### D29: Remove `auto-resolve-conflicts`
 - **Supersedes:** the part of D2 that moved `auto-resolve-conflicts` into `.github`.
 - **Problem:** The workflow, in maps-organizer, star-organizer and portfolio, posts `@claude` comments asking for a rebase and a force-push. No repo has a responder (`claude.yml` was removed in INF-1658), so it only adds comments. It also breaks the conventions rule that CI/CD must not depend on an agent.
 - **Options:** A: remove it; B: share a deterministic comment-and-label version; C: share it as is.
@@ -307,7 +310,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Impact:** low
 
 
-## D30: Stage 2 details settled by the AI
+### D30: Stage 2 details settled by the AI
 - **Problem:** Gaps found while writing the stage 2 tasks.
 - **Options:** n/a.
 - **Choice:**
@@ -323,7 +326,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** ai
 - **Impact:** low
 
-## D31: Stage 2 review findings settled by the AI
+### D31: Stage 2 review findings settled by the AI
 - **Problem:** The final review of the stage 2 PRs found gaps the plan did not cover.
 - **Options:** n/a.
 - **Choice:**
@@ -338,7 +341,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** ai
 - **Impact:** low
 
-## D32: The arami-bot App has the Workflows permission
+### D32: The arami-bot App has the Workflows permission
 - **Problem:** Creating `v1` failed. GitHub refuses any tag a GitHub App creates or moves, through git or the refs API, when the tagged commit contains workflow files, unless the App has the Workflows permission. Every `.github` release commit, and an app repo's rc after any workflow change, hits this.
 - **Options:** A: grant the App Workflows (read and write); B: create such tags with a personal token.
 - **Choice:** A. Jace granted it on 2026-11-25. `major-tag.yml` then created `v1` at `v1.0.0` (`3b6145c`).
@@ -347,7 +350,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D33: e2e runs only on the Version PR, every platform on the Studio
+### D33: e2e runs only on the Version PR, every platform on the Studio
 - **Status:** trigger and enforcement superseded by D45; the Studio runners stand.
 - **Supersedes:** D13's "web e2e stays on hosted runners", and D21's requirement that ui's ruleset include `e2e / web`.
 - **Problem:** Jace: "e2e should only run on versioning, and it should run on mac studio." arami and starlog already run e2e only on the Version PR (`changeset-release/main`) and by dispatch, but Android runs on hosted Linux. ui no longer has an e2e workflow, yet its manifest entry still lists `e2e / web` as a required check, which would block every ui PR. Rulesets also can't require e2e: on a normal PR the caller job is skipped, so only a check named `e2e` appears, never `e2e / android`.
@@ -362,7 +365,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D34: Shared CI runs its slots in one job by default
+### D34: Shared CI runs its slots in one job by default
 - **Problem:** Every job bills at least one minute. starlog's 7-job CI ran 244 times in November 2026, about 1,700 billed minutes (~$10). The shared `ci.yml` would bill up to 8 jobs per run (`plan`, six slots, `gate`).
 - **Options:** A: a `layout` input, default `single` (one job runs the slots one after another), with `matrix` as an opt-in; B: CI on the Studio (reverses D10, and CI would queue behind EAS builds and e2e); C: keep the matrix.
 - **Choice:** A. `ci.yml` gains `layout: single | matrix`, default `single`.
@@ -375,7 +378,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D35: CI is one job; caller workflows are `Checks` and `Release notes`
+### D35: CI is one job; caller workflows are `Checks` and `Release notes`
 - **Refines:** D34.
 - **Problem:** GitHub shows a check from a reusable workflow as `<workflow> / <caller job> / <job>`. With the workflow named `CI` and the caller job `ci`, every check read `CI / ci / ...` (Jace: "two cis, not good"). The single layout also showed a separate `ci / plan` check (an extra billed minute) and a skipped `ci / matrix.slot` placeholder.
 - **Options:** A: `ci.yml` as one job named `gate`, matrix in its own file, caller workflows renamed; B: rename the caller job (required checks change everywhere); C: keep it.
@@ -390,7 +393,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Impact:** low
 
 
-## D36: Native e2e runs on per-platform Studio runners
+### D36: Native e2e runs on per-platform Studio runners
 - **Refines:** D33's runner choice. Its trigger and enforcement stand.
 - **Problem:** Porting Android to the Studio (D33) with one `mac-studio-<repo>` runner per repo makes Android wait for iOS, roughly doubling each release's e2e. A prototype also found cold emulator boots of about 5 minutes, and two of three boots timed out while the Studio's load average was 560–900.
 - **Options:** A: one runner per repo, Android after iOS, with a snapshot; B: keep Android on hosted Linux (supersede D33 for Android); C: a runner per platform per app repo, plus a quick-boot snapshot.
@@ -406,7 +409,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D37: Heavy Studio jobs share two slots
+### D37: Heavy Studio jobs share two slots
 - **Problem:** at release time the Studio ran two EAS local Android builds, arami's Android and iOS e2e and openwiki at once (load about 700 on 10 cores). Every step slowed, and Android Maestro hit the 60-minute job timeout (arami run 45939090462).
 - **Options:** A: a Studio-wide lock that heavy jobs wait on; B: raise the e2e timeout and stay parallel; C: Android e2e back on hosted Linux.
 - **Choice:** A, with two slots: e2e build and suite (each platform) and `eas build --local` each take one, so a repo's Android and iOS e2e still run side by side (D36) and builds queue behind them.
@@ -415,7 +418,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human (lock), ai (two slots)
 - **Impact:** med
 
-## D38: Develop deploys only from the button, starting before `cd`
+### D38: Develop deploys only from the button, starting before `cd`
 - **Refines:** D26 (timing only).
 - **Problem:** arami's and starlog's `eas-build.yml` and `deploy-web.yml` built and deployed develop on push to `main`, and treated every `v*` tag as master, so an rc tag would have built master, deployed master web and (starlog) applied master migrations.
 - **Choice:** done before stage 4 (arami#93, starlog#153): a `release-candidate` caller in each, prerelease tags deploy develop web and build develop, clean `vX.Y.Z` tags and manual runs deploy master, and a push to `main` deploys nothing but the develop OTA and (starlog) develop migrations, which move to the button with `cd`. arami's `develop` Environment accepts `v*-*` tags.
@@ -424,7 +427,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D39: Stage 4 details settled by the AI
+### D39: Stage 4 details settled by the AI
 - **Status:** point 6 superseded by D45 (no local e2e stacks).
 - **Problem:** writing the stage 4 tasks found gaps the spec did not settle.
 - **Choice:**
@@ -439,7 +442,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** ai
 - **Impact:** med
 
-## D40: Both buttons are checklists and deploy in the same run
+### D40: Both buttons are checklists and deploy in the same run
 - **Supersedes:** D26's and D38's "the tag push triggers `cd`", and D20's routing of deploys by tag name.
 - **Problem:** Jace wants to choose per release what ships (backend, app, web, Storybook) and to run e2e as part of it. A tag push can't carry choices.
 - **Options:** A: checkboxes on the buttons, and the button run calls `cd`; B: tag pushes with fixed targets per repo; C: choices encoded in the tag message.
@@ -453,7 +456,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D41: Production deploys from a button, not from the Version PR merge
+### D41: Production deploys from a button, not from the Version PR merge
 - **Supersedes:** D26's and D27's "merging the Version PR deploys master".
 - **Problem:** a production release with a native build waits for store review, and Jace wants to control when each part goes live.
 - **Options:** A: a production button with the D40 checklist; B: keep the deploy on merge; C: fixed two-phase buttons (`submit`, then `go-live`).
@@ -463,7 +466,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D42: The production backend applies before store submission; migrations expand, then contract
+### D42: The production backend applies before store submission; migrations expand, then contract
 - **Problem:** Jace proposed applying the backend after store approval. But Apple and Google reviewers test the new binary against production, so a feature that needs a new table fails review.
 - **Options:** A: backend after approval (every native release must work on the old backend); B: backend before submission, with additive migrations; C: additive before, destructive after, from two migration folders.
 - **Choice:** B, with guards.
@@ -476,7 +479,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D43: Changeset levels in app repos
+### D43: Changeset levels in app repos
 - **Supersedes:** the app-repo rule "minor only when a new native build is needed".
 - **Problem:** migrations need a level, and contract migrations need to stand out.
 - **Options:** A: patch for JS and additive migrations, minor for a native build or a contract migration, no major; B: additive migrations as minor and contract as major.
@@ -485,7 +488,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** med
 
-## D44: One version, every release builds, the app step decides the OTA
+### D44: One version, every release builds, the app step decides the OTA
 - **Refines:** D8. The fingerprint now decides whether an OTA is published, not whether a build happens.
 - **Problem:** Jace wants the JS version and the store version to be the same, and new installs to start on the newest code instead of downloading an OTA.
 - **Choice:**
@@ -510,7 +513,7 @@ D20–D23 came from the builder check on 2026-11-24.
   | giveandtake | android | develop | 68b90a6f5aef38051bfeb266bf3101568926cd58 | 993a8ea821dca35c682c83a0faae6e617cae83b5 | 34fbff70026150174fc5ed3515414d50b2e9ae45 | version FAIL; e2e OK |
   | giveandtake | ios | develop | fba291f13646ff474fd72586f5f2614f5f53a731 | 6abf646b13526f37936f512d5dcd7703b17431d7 | 4816ff359986ed15b0c44ca4818d8ff9c0d93ff3 | version FAIL; e2e OK |
 
-## D45: e2e runs after deploy, against the deployed app
+### D45: e2e runs after deploy, against the deployed app
 - **Status:** gate point refined by D46: `cd/e2e-develop` is set on the deployed commit, not an rc commit.
 - **Supersedes:** D33's trigger (the Version PR) and its enforcement, and D39.6's local e2e port blocks.
 - **Problem:** Jace wants e2e only after deploys, as part of the checklist, on both buttons.
@@ -525,7 +528,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D46: No prerelease tags; production ships what develop last deployed
+### D46: No prerelease tags; production ships what develop last deployed
 - **Supersedes:** D26's rc tags and rc gate, D27's `next`/`rc` channels and "only an rc ships", D45's "status on the rc commit", and stage-4 ruling R6 (latest prerelease by GitHub release date).
 - **Problem:** with the button deploying in the same run (D40) and production behind its own button (D41), rc tags only label a develop deploy. Jace asked to remove them.
 - **Options:** A: no prerelease tags; the deployed commit itself carries the proof; B: keep tags with one `next` channel; C: only delete the existing rc tags.
@@ -542,7 +545,7 @@ D20–D23 came from the builder check on 2026-11-24.
 - **Chosen by:** human
 - **Impact:** high
 
-## D47: The gate proves a develop deploy from the release run's jobs, not commit statuses
+### D47: The gate proves a develop deploy from the release run's jobs, not commit statuses
 - **Refines:** D46's "proof on the commit" (stage-4 rulings R17 → R20).
 - **Problem:** three security reviews showed commit statuses can't carry the proof. Any workflow whose job token has `statuses: write` (including one on a same-repo PR branch) posts as `github-actions[bot]`; a status can borrow a genuine run's URL on the same commit; and a status pointing at a nonexistent run blocks every release (fail closed → denial of service).
 - **Options:** A: statuses plus provenance via `target_url`; B: statuses from a dedicated GitHub App only the release workflow holds; C: read the release workflow's own runs and jobs through the Actions API.

@@ -1,6 +1,6 @@
 name: E2E (Maestro)
 
-# Reusable Maestro e2e for Android, iOS and web (docs/specs/2026-11-22-INF-1908-e2e-maestro).
+# Reusable Maestro e2e for Android, iOS and web (openspec/specs/e2e-maestro).
 # The workflow owns the toolchain and the device: it boots an Android emulator,
 # an iOS simulator or a headless Chrome, then hands the device to the caller's
 # test command as E2E_DEVICE (emulator serial, simulator UDID or web URL) with

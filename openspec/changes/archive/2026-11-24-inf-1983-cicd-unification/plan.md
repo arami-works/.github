@@ -241,7 +241,7 @@ Each stage is one PR per repo it touches. In `.github`, a stage may be a small s
 
 - [ ] **Step 1:** verify no caller remains. For each of the 12 repo dirs, run `git -C <dir> fetch -q origin` and then `git -C <dir> grep -n ci-autofix origin/main -- .github`. Every run must print nothing. If one prints, stop: that repo's Task 1 or 2 PR hasn't merged.
 - [ ] **Step 2:** make the edits above.
-- [ ] **Step 3:** verify `actionlint` passes and `git grep -n -i "ci-autofix\|agent-fix\|script-fix\|changeset-fix" -- . ':!docs/specs' ':!CHANGELOG.md' ':!.changeset'` prints nothing.
+- [ ] **Step 3:** verify `actionlint` passes and `git grep -n -i "ci-autofix\|agent-fix\|script-fix\|changeset-fix" -- . ':!openspec' ':!CHANGELOG.md' ':!.changeset'` prints nothing.
 - [ ] **Step 4:** commit, then `gh stack submit --auto`. After `ci / actionlint` and `changeset / check` pass, mark the PR ready.
 
 ### Task 5: arami, pin the EAS build to the Studio and unset `CI_RUNNER`

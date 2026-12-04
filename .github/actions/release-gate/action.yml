@@ -5,14 +5,11 @@ inputs:
   sha:
     description: Commit to release
     required: true
-  tag:
-    description: Deprecated and ignored (kept so existing step definitions keep working)
-    default: ""
   version:
     description: Version X.Y.Z being released
     required: true
   require-e2e:
-    description: Also require a green cd/e2e-develop status on the tested (last develop-deployed) commit (true or false)
+    description: Also require a green develop e2e on the tested (last develop-deployed) commit (true or false)
     default: "false"
   github-token:
     description: Token for the GitHub API

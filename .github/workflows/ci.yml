@@ -5,8 +5,7 @@ name: Checks
 # slots run (lint, typecheck, test, format, audit, build), runs them in order, each in
 # its own log group with a pass/fail line in the job summary, and fails if any slot
 # failed. A failed slot does not stop the others, so one run reports every failure.
-# One billed minute per run (plus slot time); ci-matrix.yml is the opt-in variant
-# with a job and check per slot.
+# One billed minute per run (plus slot time).
 #
 # A `preset` (node, python, shell) supplies each slot's default command. A
 # `<slot>_command` input overrides it; the literal `none` turns the slot off.

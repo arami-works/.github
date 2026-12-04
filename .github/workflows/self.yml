@@ -1,9 +1,8 @@
 name: Checks
 
 # This repo's own PR CI. It dogfoods the shared CI: the `ci` job lints the workflows,
-# and the others run it against the fixtures in fixtures/. `node` uses ci-matrix.yml (a
-# check per slot); the rest use ci.yml (one `gate` job). `red` proves the gate catches a
-# failed slot (expect_failure inverts it, so `red / gate` is green). `docs-only` proves
+# and the others run it against the fixtures in fixtures/ (one `gate` job each). `red`
+# proves the gate catches a failed slot (expect_failure inverts it, so `red / gate` is green). `docs-only` proves
 # a PR whose files are all ignored runs nothing and still passes.
 
 on:
@@ -28,7 +27,7 @@ jobs:
         "$(go env GOPATH)/bin/actionlint" -color -shellcheck=""
 
   node:
-    uses: ./.github/workflows/ci-matrix.yml
+    uses: ./.github/workflows/ci.yml
     with:
       preset: node
       working_directory: fixtures/node
@@ -100,29 +99,6 @@ jobs:
       - name: Lock dir is empty
         run: |
           [ -z "$(ls -A "$HOME/Library/Caches/cheunjm-studio-lock")" ]
-
-  # Wiring of db-migration-check: base_ref is the empty tree, so every fixture file counts as added.
-  migrations-additive:
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/db-migration-check.yml
-    with:
-      block_destructive: true
-      scripts_ref: ${{ github.event.pull_request.head.sha }}
-      base_ref: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
-      migration_paths: fixtures/migrations/additive/migrations/*.sql
-
-  migrations-marked:
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/db-migration-check.yml
-    with:
-      block_destructive: true
-      scripts_ref: ${{ github.event.pull_request.head.sha }}
-      base_ref: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
-      migration_paths: fixtures/migrations/marked/migrations/*.sql
 
   # The failing cases cannot go through `uses:` (a called workflow's failure cannot be
   # inverted), so each case is committed into a throwaway repo and the script is run on it;

@@ -44,7 +44,7 @@ class PlanError(Exception):
 def next_version(name: str, version: str, changesets: list[str]) -> str:
     """package.json version bumped by the highest pending changeset for `name` (at least a
     patch), like semver.inc: from a prerelease, a bump first lands on the release it was
-    heading for. Same result as release-candidate.yml."""
+    heading for."""
     bump = 1
     for text in changesets:
         m = re.match(r"^---\r?\n([\s\S]*?)\r?\n?---", text)

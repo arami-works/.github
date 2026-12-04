@@ -23,9 +23,8 @@ name: Wiki
 # `generate` runs on `runner`, default `mac-studio-openwiki` (INF-1983, D28): every repo has a Studio
 # runner with that label that does no mobile work, so a long generation never queues behind or
 # blocks an EAS build or native e2e. The model is the Studio's LiteLLM (:4001, the ChatGPT
-# subscription), so callers pass nothing. The repo variable OPENWIKI_RUNNER still overrides the
-# `generate` runner until v2. `publish`, which holds the write token, runs on `ubuntu-latest`
-# unless `publish_runner` says otherwise: a persistent self-hosted runner could leave a process
+# subscription), so callers pass nothing. `publish`, which holds the write token, runs on
+# `ubuntu-latest` unless `publish_runner` says otherwise: a persistent self-hosted runner could leave a process
 # the agent started running next to it. On a self-hosted publish runner the job still wipes its
 # workspace (planted .git hooks or config) before a fresh checkout.
 #
@@ -89,12 +88,6 @@ on:
         required: false
       BOT_PRIVATE_KEY:
         required: false
-      APP_ID:
-        description: "Deprecated name for BOT_APP_ID; removed in v2"
-        required: false
-      APP_PRIVATE_KEY:
-        description: "Deprecated name for BOT_PRIVATE_KEY; removed in v2"
-        required: false
 
 permissions:
   contents: read
@@ -139,7 +132,7 @@ jobs:
     name: generate
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ${{ vars.OPENWIKI_RUNNER || inputs.runner }}
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -400,8 +393,8 @@ jobs:
         if: ${{ inputs.use_app }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.BOT_APP_ID || secrets.APP_ID }}
-          private-key: ${{ secrets.BOT_PRIVATE_KEY || secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
 
       # A failed generation leaves partial output (often only openwiki/.last-update.json).
       # Pushing it would overwrite the docs an earlier run left on the open PR, so skip it.

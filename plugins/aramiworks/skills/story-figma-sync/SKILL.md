@@ -32,7 +32,7 @@ Read these before anything else; never guess them.
 
 ### 2. Design-system component (`arami-works/design`)
 
-The same Figma-first loop, with design's layout: the component on its `↳ <Name>` page under its layer label page, one frame per story in the page's `Stories` section, titles `<Layer>/<Name>`, and the component's node in its `.meta.ts` `figmaNodeId`. design's `CLAUDE.md` rules (D17, D25, D54) still apply.
+The same Figma-first loop, with design's layout: the component on its `↳ <Name>` page under its layer label page, each story linking the variant it renders (or the set when it shows several variants), no `Stories` frames, titles `<Layer>/<Name>`, and the component's node in its `.meta.ts` `figmaNodeId`. design's `CLAUDE.md` rules (D17, D25, D54) still apply.
 
 ### 3. Audit
 
@@ -43,7 +43,8 @@ Report, then fix only what Jace approves.
   - `Cover` is the first page.
   - Page order matches the convention; every Flow and Subflow in `docs/screens.md` has its label page; no screen page outside a Subflow.
   - Each `↳` page holds exactly one component set, named like the page, with the variant properties for its kind and every combination present.
-  - Every story's `design.url` node exists and is a variant of the right set with the story's State and Theme (and Breakpoint).
+  - Every story's `design.url` node exists and is the variant it renders (with the story's State and Theme, and Breakpoint) or, for a story that shows several variants, the component set.
+  - No `Stories` frames left on any page.
 - List mismatches as `story → expected → found`.
 
 ### 4. Backfill an existing screen
@@ -77,6 +78,6 @@ For a screen with stories but no component set: render each story in Storybook, 
 ## Never
 
 - Write a story or screen code before its Figma variant is approved.
-- Point two stories at one node, or a story at a frame outside its component set.
+- Draw a frame per story; link the variant or the component set instead.
 - Rename routes to match Flow names (`docs/screens.md` maps them).
 - Edit the parity test beyond its three constants; change it upstream in `arami-works/.github`.

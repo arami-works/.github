@@ -1,5 +1,19 @@
 # .github
 
+## 1.8.0
+
+### Minor Changes
+
+- [#213](https://github.com/arami-works/.github/pull/213) [`e1f5c00`](https://github.com/arami-works/.github/commit/e1f5c008aeaf7946ed1087c27fb48dd608e4d0bf) Thanks [@cheunjm](https://github.com/cheunjm)! - Add `agent-rules-sync.yml`: syncs the aramiworks plugin rules into each repo's `AGENTS.md`/`CLAUDE.md` as a marked block, one PR per repo.
+
+- [#212](https://github.com/arami-works/.github/pull/212) [`befdb57`](https://github.com/arami-works/.github/commit/befdb57c333af2a47c022bd379d9c2a194235b20) Thanks [@cheunjm](https://github.com/cheunjm)! - Add the `arami-works` Claude Code plugin marketplace with the `aramiworks` plugin: the `story-figma-sync` skill, the canonical `story-figma-parity.test.ts` and the Figma and Storybook rules.
+
+### Patch Changes
+
+- [#207](https://github.com/arami-works/.github/pull/207) [`34067ca`](https://github.com/arami-works/.github/commit/34067cac16f05b8c65aaad25d0323d5db64c7033) Thanks [@cheunjm](https://github.com/cheunjm)! - Rename the app-updates repo to foundation in the secrets manifest.
+
+- [#209](https://github.com/arami-works/.github/pull/209) [`2bd9102`](https://github.com/arami-works/.github/commit/2bd9102e4c3dc8699e22cac4984e37c141a40ade) Thanks [@cheunjm](https://github.com/cheunjm)! - Manifest: aramiclaw deploy secrets for cd.yml (Supabase, App Store Connect, Apple team, Play).
+
 ## 1.7.0
 
 ### Minor Changes

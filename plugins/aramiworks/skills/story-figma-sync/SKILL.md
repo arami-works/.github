@@ -1,0 +1,82 @@
+---
+name: story-figma-sync
+description: Keeps Figma and Storybook in step in arami-works repos (design, aramiclaw, starlog, giveandtake), Figma first. Use when adding or changing a screen, state, story or design-system component; when drafting a screen in Figma; when backfilling existing screens into Figma; when auditing a repo's stories against its Figma file; or when setting a repo up for the convention (parity test, docs/screens.md, rules section).
+---
+
+# story-figma-sync
+
+The convention is in `../../rules/figma-storybook.md` (read it first). Figma is the source of truth: Figma changes first and is approved by Jace, then stories and code follow.
+
+Figma work goes through the Figma MCP. Before any `use_figma` call, load the `figma-use` skill (and `figma-generate-design` for visible changes) and follow it: `create_session` first, one page switch per call, return node IDs.
+
+## Repo facts
+
+Read these before anything else; never guess them.
+
+| Fact | Where |
+|---|---|
+| Figma file key | `FIGMA_FILE_KEY` in the repo's `story-figma-parity.test.ts` (apps: `scripts/` or `src/`; landings: `landing/scripts/`); else the Figma section of `CLAUDE.md` |
+| Title depth | `TITLE_DEPTH` in the same test: 2 in `arami-works/design`, 3 in product apps and landings |
+| Flow tree | `docs/screens.md` (product repos): route → Flow / Subflow / Screen |
+| Kind | `landing/` or `packages/landing` → landing (Breakpoint variants); otherwise app (Platform variants) |
+
+## Modes
+
+### 1. New or changed screen (product repos)
+
+1. Find its place in `docs/screens.md`. A new route needs a row; a new Flow or Subflow needs Jace's OK on the name.
+2. Draft in Figma: on page `↳<Screen>` (create it after its `-<Subflow>-` page, or after the `<Flow>` page for a new Subflow), build or extend the component set `<Screen>` from design-system instances (search the design library; never hand-draw what an organism draws). Variants: app `State × Theme × Platform`, landing `State × Theme × Breakpoint`, every combination. Dark variants use the theme's dark mode, not recoloured copies.
+3. Screenshot the component set and show Jace. **Stop until Jace approves.** Apply requested changes in Figma, re-screenshot, ask again.
+4. Write or update `<Screen>.story.tsx`: title `<Flow>/<Subflow>/<Screen>`; app stories one per State × Theme (`Default`, `DefaultDark`) linking the `Platform=ios` variant; landing stories one per variant (`Default`, `DefaultDark`, `DefaultMobile`, `DefaultMobileDark`) with the matching viewport. Each sets `parameters.design.url` to its variant's node.
+5. Build the code to match the approved variants, then run the parity test and Storybook.
+
+### 2. Design-system component (`arami-works/design`)
+
+The same Figma-first loop, with design's layout: the component on its `↳ <Name>` page under its layer label page, one frame per story in the page's `Stories` section, titles `<Layer>/<Name>`, and the component's node in its `.meta.ts` `figmaNodeId`. design's `CLAUDE.md` rules (D17, D25, D54) still apply.
+
+### 3. Audit
+
+Report, then fix only what Jace approves.
+
+- **Code side:** run the repo's parity test.
+- **Figma side** (read-only `use_figma`, one call for pages, then one per page in parallel):
+  - `Cover` is the first page.
+  - Page order matches the convention; every Flow and Subflow in `docs/screens.md` has its label page; no screen page outside a Subflow.
+  - Each `↳` page holds exactly one component set, named like the page, with the variant properties for its kind and every combination present.
+  - Every story's `design.url` node exists and is a variant of the right set with the story's State and Theme (and Breakpoint).
+- List mismatches as `story → expected → found`.
+
+### 4. Backfill an existing screen
+
+For a screen with stories but no component set: render each story in Storybook, rebuild it in Figma as variants from design-system instances (mode 1 steps 2–3, approval included), then point the stories' `design.url` at the new variants. Old frames are deleted only after approval.
+
+### 5. Set a repo up
+
+1. Copy `assets/story-figma-parity.test.ts` into the repo (`scripts/` for apps and design packages, `landing/scripts/` for landings), set `FIGMA_FILE_KEY` and `TITLE_DEPTH`, and make the repo's test runner pick it up.
+2. Draft `docs/screens.md` from the route tree (expo-router `app/`, or `landing/src/pages/`), renaming groups into user-journey Flows and Subflows. **Jace approves the tree** before any page is created. Format:
+
+   ```markdown
+   | Route | Flow | Subflow | Screen |
+   |---|---|---|---|
+   | `app/(tabs)/index.tsx` | Restaurants | Browse | RestaurantList |
+   ```
+
+3. Enable the plugin in the repo's committed `.claude/settings.json`:
+
+   ```json
+   {
+     "extraKnownMarketplaces": {
+       "arami-works": { "source": { "source": "github", "repo": "arami-works/.github" } }
+     },
+     "enabledPlugins": { "aramiworks@arami-works": true }
+   }
+   ```
+
+4. The "Figma and Storybook" rules section in `AGENTS.md`/`CLAUDE.md` is synced by `arami-works/.github`; never edit it in the repo.
+
+## Never
+
+- Write a story or screen code before its Figma variant is approved.
+- Point two stories at one node, or a story at a frame outside its component set.
+- Rename routes to match Flow names (`docs/screens.md` maps them).
+- Edit the parity test beyond its three constants; change it upstream in `arami-works/.github`.

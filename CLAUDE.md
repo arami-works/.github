@@ -9,6 +9,7 @@ Default GitHub templates and reusable workflows for all `cheunjm` repos.
 - Reusable GitHub Actions workflows (Claude Code, code review, changelog, etc.)
 - GitHub-specific configs (FUNDING.yml, CODEOWNERS, etc.)
 - Tools registry (TOOLS.md)
+- The `arami-works` Claude Code plugin marketplace (`.claude-plugin/marketplace.json`) and its `aramiworks` plugin (`plugins/aramiworks/`): org-wide agent skills and rules
 
 ## What does NOT belong here
 
@@ -57,6 +58,15 @@ Other repos call these via `uses: arami-works/.github/.github/workflows/{name}.y
 Every callable workflow takes an optional `runner` input that sets `runs-on` (default `ubuntu-latest`). Pass a self-hosted label (e.g. `runner: mac-studio`) to run on the Mac Studio. Self-hosted jobs run on macOS, so only use it on private repos and with steps that don't assume Linux, and register a `mac-studio` runner in the caller repo first, or the jobs queue forever. The three `changeset-*.yml` workflows default `runner` to empty and fall back to the calling repo's `CI_RUNNER` variable, then `ubuntu-latest`, so a repo that sets `CI_RUNNER=mac-studio` runs them on the Studio with no per-caller change, and a repo without the variable stays on hosted runners.
 
 Local to this repo, not callable (no `workflow_call`): `rc-selftest.yml` (dry-runs `release-candidate.yml` on PRs that touch it and checks the outputs are a version, a SHA and an empty tag), `major-tag.yml` (on a stable `vX.Y.Z` tag push, or by dispatch with `tag`, moves the floating `v<MAJOR>` tag to it with `git push` and the arami-bot token; the App needs the Workflows permission, because the tagged commits contain workflow files (D32), so `@v1` callers get the release; the check is `release / major-tag`), `self.yml` (this repo's PR CI, workflow `Checks`: `ci` runs actionlint through `ci.yml`; `node` runs `ci-matrix.yml` and `python`, `shell`, `red`, `docs-only` run `ci.yml` against `fixtures/`; `red` fails a slot on purpose and its gate is inverted, so every gate is green; `studio-lock` acquires two slots, checks they differ, releases both and checks the lock dir is empty; `cd-develop` (all boxes on), `cd-empty` (no environment: every target skipped), `cd-master-gate` (the latest `vX.Y.Z` of this repo has no develop deploy, so `plan` must fail the gate), `cd-pending-migrations` (backend off, stubbed remote lacks a fixture migration: `plan` must fail) and `cd-pending-migrations-ignored` (same with `ignore_pending_migrations`: passes) dry-run `cd.yml` against `fixtures/expo` with `scripts_ref` set to the PR head; the two failing cases are inverted through `expect_failure`).
+
+## Claude Code plugin: aramiworks
+
+`.claude-plugin/marketplace.json` makes this repo the `arami-works` marketplace. Its one plugin, `plugins/aramiworks/`, holds:
+
+- `skills/story-figma-sync/`: the Figma-first Story and Figma workflow (draft in Figma, Jace approves, then stories and code; audit; backfill; repo setup). `assets/story-figma-parity.test.ts` is the canonical parity test each repo copies, changing only `FIGMA_FILE_KEY`, `TITLE_DEPTH` and `SRC`.
+- `rules/figma-storybook.md`: the "Figma and Storybook" rules, the source for the section synced into each repo's `AGENTS.md`/`CLAUDE.md` (Codex reads those; Claude also gets the skill).
+
+Repos enable it in their committed `.claude/settings.json` (`extraKnownMarketplaces.arami-works` with `{"source": "github", "repo": "arami-works/.github"}`, `enabledPlugins["aramiworks@arami-works"]: true`). Bump `version` in both `plugin.json` and the marketplace entry when the plugin changes. Check with `claude plugin validate .` and `claude plugin validate plugins/aramiworks`.
 
 ## Secrets and rulesets
 

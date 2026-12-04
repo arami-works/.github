@@ -1,0 +1,11 @@
+## Figma and Storybook
+
+Figma is the source of truth for every screen and component. Storybook mirrors Figma, and code follows both.
+
+- **Figma first.** A new screen, state or component is drafted in Figma from design-system instances, shown to Jace as a screenshot and approved before any story or code is written. Changing a screen changes its Figma first. In Claude Code, run the `story-figma-sync` skill (`aramiworks` plugin); it does the Figma side and the story links.
+- **Every Figma file** starts with a `Cover` page, which is also the file thumbnail.
+- **Design systems** (`arami-works/design`): label pages `Atoms`, `Molecules`, `Organisms`, `Templates`, each followed by `↳ <Name>` pages with one frame per story. Storybook titles are `<Layer>/<Name>`.
+- **Product apps and landings:** a label page per Flow (`Restaurants`), a label page per Subflow (`-Browse-`), then a `↳<Screen>` page holding one component set `<Screen>`. Storybook titles are `<Flow>/<Subflow>/<Screen>` in `<Screen>.story.tsx`. Pages that are not screens (`Brand`) go last. `docs/screens.md` maps each route to its Flow, Subflow and Screen; routes keep their paths.
+- **App variants:** `State × Theme (light, dark) × Platform (ios, android)`, every combination drawn. Stories: one per State × Theme (`Default`, `DefaultDark`), each linking its `Platform=ios` variant; Android variants live only in Figma.
+- **Landing variants:** `State × Theme × Breakpoint (desktop, mobile)`. Stories: one per variant (`Default`, `DefaultDark`, `DefaultMobile`, `DefaultMobileDark`), each rendered at its viewport and linking its own variant.
+- **Links:** every story export sets `parameters.design.url` to its own variant or frame (`https://www.figma.com/design/<fileKey>?node-id=<id>`); no two stories share one. `story-figma-parity.test.ts` checks this and the title depth in CI.

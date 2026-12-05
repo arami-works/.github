@@ -368,13 +368,27 @@ jobs:
         env:
           MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
+          # One install per runner and version (INF-2190): the installer stages its
+          # zip in $MAESTRO_DIR/tmp and exits 0 on a corrupt download, so two jobs
+          # sharing ~/.maestro on one host could leave both without maestro. A
+          # runner that already has this version skips the download.
           # The installer appends a PATH line to ${ZDOTDIR:-$HOME}/.zshrc whenever
           # maestro is not on PATH. On a self-hosted runner that is the real
           # ~/.zshrc, so point ZDOTDIR at the job's temp dir and put the install
           # dir on PATH first.
-          export ZDOTDIR="$RUNNER_TEMP" PATH="$HOME/.maestro/bin:$PATH"
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          export MAESTRO_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro/$MAESTRO_VERSION"
+          export ZDOTDIR="$RUNNER_TEMP" PATH="$MAESTRO_DIR/bin:$PATH"
+          installed() { "$MAESTRO_DIR/bin/maestro" --version 2>/dev/null | tail -n 1 || true; }
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            rm -rf "${MAESTRO_DIR:?}"
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            echo "::error::Maestro $MAESTRO_VERSION is not installed in $MAESTRO_DIR (got '$(installed)')"
+            exit 1
+          fi
+          echo "Maestro $(installed) at $MAESTRO_DIR"
+          echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
 
       # android-emulator-runner runs each script line on its own, so the test
       # command goes into one file.
@@ -826,13 +840,27 @@ jobs:
         env:
           MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
+          # One install per runner and version (INF-2190): the installer stages its
+          # zip in $MAESTRO_DIR/tmp and exits 0 on a corrupt download, so two jobs
+          # sharing ~/.maestro on one host could leave both without maestro. A
+          # runner that already has this version skips the download.
           # The installer appends a PATH line to ${ZDOTDIR:-$HOME}/.zshrc whenever
           # maestro is not on PATH. On a self-hosted runner that is the real
           # ~/.zshrc, so point ZDOTDIR at the job's temp dir and put the install
           # dir on PATH first.
-          export ZDOTDIR="$RUNNER_TEMP" PATH="$HOME/.maestro/bin:$PATH"
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          export MAESTRO_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro/$MAESTRO_VERSION"
+          export ZDOTDIR="$RUNNER_TEMP" PATH="$MAESTRO_DIR/bin:$PATH"
+          installed() { "$MAESTRO_DIR/bin/maestro" --version 2>/dev/null | tail -n 1 || true; }
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            rm -rf "${MAESTRO_DIR:?}"
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            echo "::error::Maestro $MAESTRO_VERSION is not installed in $MAESTRO_DIR (got '$(installed)')"
+            exit 1
+          fi
+          echo "Maestro $(installed) at $MAESTRO_DIR"
+          echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
 
       # A throwaway simulator on the newest iOS runtime (or the one matching
       # ios-runtime) and the newest plain iPhone that runtime supports. It is
@@ -1023,13 +1051,27 @@ jobs:
         env:
           MAESTRO_VERSION: ${{ inputs.maestro-version }}
         run: |
+          # One install per runner and version (INF-2190): the installer stages its
+          # zip in $MAESTRO_DIR/tmp and exits 0 on a corrupt download, so two jobs
+          # sharing ~/.maestro on one host could leave both without maestro. A
+          # runner that already has this version skips the download.
           # The installer appends a PATH line to ${ZDOTDIR:-$HOME}/.zshrc whenever
           # maestro is not on PATH. On a self-hosted runner that is the real
           # ~/.zshrc, so point ZDOTDIR at the job's temp dir and put the install
           # dir on PATH first.
-          export ZDOTDIR="$RUNNER_TEMP" PATH="$HOME/.maestro/bin:$PATH"
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          export MAESTRO_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro/$MAESTRO_VERSION"
+          export ZDOTDIR="$RUNNER_TEMP" PATH="$MAESTRO_DIR/bin:$PATH"
+          installed() { "$MAESTRO_DIR/bin/maestro" --version 2>/dev/null | tail -n 1 || true; }
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            rm -rf "${MAESTRO_DIR:?}"
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
+            echo "::error::Maestro $MAESTRO_VERSION is not installed in $MAESTRO_DIR (got '$(installed)')"
+            exit 1
+          fi
+          echo "Maestro $(installed) at $MAESTRO_DIR"
+          echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
 
       # Maestro's web driver starts Chrome itself; on a runner it must be headless
       # and unsandboxed. Its ChromeDriver launches /opt/google/chrome/chrome

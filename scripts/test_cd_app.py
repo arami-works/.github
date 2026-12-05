@@ -416,6 +416,9 @@ class PlanTest(unittest.TestCase):
             names(steps),
             ["build master", "upload master", "build e2e-master", "upload e2e-master"],
         )
+        # The suite runs the local file; the upload only lets later e2e-only runs reuse
+        # the build, so an EAS quota or GraphQL failure must not fail the platform.
+        self.assertFalse(steps[3].fatal)
         self.assertEqual(
             steps[2].argv[-5:],
             [

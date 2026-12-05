@@ -1,5 +1,15 @@
 # .github
 
+## 2.1.1
+
+### Patch Changes
+
+- [#230](https://github.com/arami-works/.github/pull/230) [`4e12ea1`](https://github.com/arami-works/.github/commit/4e12ea17e83c52f541ae91d30831d77086febda1) Thanks [@cheunjm](https://github.com/cheunjm)! - aramiworks Figma and Storybook rule: a Flow, its Subflows and their Screens never share a name.
+
+- [#231](https://github.com/arami-works/.github/pull/231) [`b0e8d15`](https://github.com/arami-works/.github/commit/b0e8d152ee2e8a2fe3c85ffb13591b6de7c0e822) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro.yml: Maestro installs per runner and version under `$RUNNER_TOOL_CACHE`, is reused when already present, and the step fails when the pinned version is not installed, so parallel Android and iOS jobs on one host no longer race the installer in `~/.maestro`.
+
+- [#228](https://github.com/arami-works/.github/pull/228) [`b0bff5d`](https://github.com/arami-works/.github/commit/b0bff5d8059d368afa947d4c633a11f879e56a98) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro.yml: failed jobs scrub the test account (`E2E_EMAIL`, `E2E_PASSWORD`) from the artifact files before uploading them, since Maestro's debug output records flow variables.
+
 ## 2.1.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # .github
 
+## 2.1.2
+
+### Patch Changes
+
+- [#234](https://github.com/arami-works/.github/pull/234) [`227d008`](https://github.com/arami-works/.github/commit/227d008690b7c3a15192e9cb461effc617a62d29) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: a failed EAS upload of the e2e test build only warns, like the release uploads, so an exhausted EAS local-build quota no longer fails the app job.
+
 ## 2.1.1
 
 ### Patch Changes

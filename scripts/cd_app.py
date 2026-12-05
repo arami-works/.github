@@ -77,6 +77,7 @@ class Config:
     sideload_apk: bool
     out: str
     asc_key: bool
+    eas_upload: bool = True  # False: no `eas upload`; builds reach testers through Firebase only
     firebase_app_ids: dict = field(default_factory=dict)
 
 
@@ -429,6 +430,8 @@ def plan_platform(
                 name, e2e_profile, platform, path, hash_, cfg.asc_key, e2e_upload
             )
             steps += e2e_upload
+    if not cfg.eas_upload:
+        steps = [s for s in steps if not s.name.startswith("upload ")]
     return steps
 
 
@@ -614,6 +617,7 @@ def main(argv: list) -> int:
     r.add_argument("--store-submit", default="false")
     r.add_argument("--firebase-groups", default="")
     r.add_argument("--sideload-apk", default="false")
+    r.add_argument("--eas-upload", default="true", help="false: skip every eas upload")
     r.add_argument("--out", default="build-out")
     r.add_argument("--eas-json", default="eas.json")
     r.add_argument("--dry-run", action="store_true")
@@ -660,6 +664,7 @@ def main(argv: list) -> int:
         store_submit=_bool(args.store_submit),
         firebase_groups=args.firebase_groups.strip(),
         sideload_apk=_bool(args.sideload_apk),
+        eas_upload=_bool(args.eas_upload),
         out=args.out,
         asc_key=bool(os.environ.get("EXPO_ASC_API_KEY_PATH")),
         firebase_app_ids={

@@ -591,16 +591,18 @@ jobs:
       # file before the artifacts leave the runner. Build outputs the upload skips
       # are skipped here too.
       - name: Redact test account
+        id: redact
         if: failure()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
-          import json, os, sys
+          import html, json, os, stat, sys, urllib.parse
           needles = set()
           for key in ("E2E_PASSWORD", "E2E_EMAIL"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
-                  needles.add(value.encode())
-                  needles.add(json.dumps(value)[1:-1].encode())
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
           root = sys.argv[1]
           if not needles or not os.path.isdir(root):
               sys.exit(0)
@@ -610,7 +612,10 @@ jobs:
               dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
               for name in filenames:
                   path = os.path.join(dirpath, name)
-                  if name.endswith(".apk") or os.path.islink(path):
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
                       continue
                   with open(path, "rb") as fh:
                       data = fh.read()
@@ -625,7 +630,8 @@ jobs:
           PY
 
       - name: Upload artifacts
-        if: failure()
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-android
@@ -910,16 +916,18 @@ jobs:
       # file before the artifacts leave the runner. Build outputs the upload skips
       # are skipped here too.
       - name: Redact test account
+        id: redact
         if: failure()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
-          import json, os, sys
+          import html, json, os, stat, sys, urllib.parse
           needles = set()
           for key in ("E2E_PASSWORD", "E2E_EMAIL"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
-                  needles.add(value.encode())
-                  needles.add(json.dumps(value)[1:-1].encode())
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
           root = sys.argv[1]
           if not needles or not os.path.isdir(root):
               sys.exit(0)
@@ -929,7 +937,10 @@ jobs:
               dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
               for name in filenames:
                   path = os.path.join(dirpath, name)
-                  if name.endswith(".apk") or os.path.islink(path):
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
                       continue
                   with open(path, "rb") as fh:
                       data = fh.read()
@@ -944,7 +955,8 @@ jobs:
           PY
 
       - name: Upload artifacts
-        if: failure()
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-ios
@@ -1072,16 +1084,18 @@ jobs:
       # file before the artifacts leave the runner. Build outputs the upload skips
       # are skipped here too.
       - name: Redact test account
+        id: redact
         if: failure()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
-          import json, os, sys
+          import html, json, os, stat, sys, urllib.parse
           needles = set()
           for key in ("E2E_PASSWORD", "E2E_EMAIL"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
-                  needles.add(value.encode())
-                  needles.add(json.dumps(value)[1:-1].encode())
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
           root = sys.argv[1]
           if not needles or not os.path.isdir(root):
               sys.exit(0)
@@ -1091,7 +1105,10 @@ jobs:
               dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
               for name in filenames:
                   path = os.path.join(dirpath, name)
-                  if name.endswith(".apk") or os.path.islink(path):
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
                       continue
                   with open(path, "rb") as fh:
                       data = fh.read()
@@ -1106,7 +1123,8 @@ jobs:
           PY
 
       - name: Upload artifacts
-        if: failure()
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-web

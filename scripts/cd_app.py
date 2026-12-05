@@ -421,9 +421,14 @@ def plan_platform(
                 )
             )
         else:
+            # The suite runs the local file; the upload only lets later e2e-only runs reuse
+            # this build, so like the release uploads it is bookkeeping (an EAS quota or
+            # GraphQL failure warns instead of failing the platform).
+            e2e_upload: list = []
             steps += _build_and_upload(
-                name, e2e_profile, platform, path, hash_, cfg.asc_key
+                name, e2e_profile, platform, path, hash_, cfg.asc_key, e2e_upload
             )
+            steps += e2e_upload
     return steps
 
 

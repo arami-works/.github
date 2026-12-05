@@ -586,8 +586,52 @@ jobs:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
 
-      - name: Upload artifacts
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        id: redact
         if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import html, json, os, stat, sys, urllib.parse
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
+
+      - name: Upload artifacts
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-android
@@ -867,8 +911,52 @@ jobs:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
 
-      - name: Upload artifacts
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        id: redact
         if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import html, json, os, stat, sys, urllib.parse
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
+
+      - name: Upload artifacts
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-ios
@@ -991,8 +1079,52 @@ jobs:
           COMMAND: ${{ inputs.teardown-command }}
         run: bash -euo pipefail -c "$COMMAND"
 
-      - name: Upload artifacts
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        id: redact
         if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import html, json, os, stat, sys, urllib.parse
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  for form in (value, json.dumps(value)[1:-1], html.escape(value),
+                               urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value)):
+                      needles.add(form.encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if os.path.islink(path):
+                      os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
+
+      - name: Upload artifacts
+        # Never upload what the redaction could not scrub.
+        if: failure() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-web

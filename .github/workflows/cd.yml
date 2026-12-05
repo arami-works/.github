@@ -91,6 +91,10 @@ on:
         description: "master: eas submit to the Play Store and the App Store"
         type: boolean
         default: false
+      eas_upload:
+        description: "Upload each build to EAS (eas upload --fingerprint). false: builds reach testers through Firebase only, and with no build on record a later run never sends an OTA update"
+        type: boolean
+        default: true
       firebase_groups:
         description: "Firebase App Distribution tester groups for each installable build; empty skips Firebase"
         type: string
@@ -701,6 +705,7 @@ jobs:
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
+          EAS_UPLOAD: ${{ inputs.eas_upload }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           # eas-cli treats a set-but-empty variable as set.
@@ -709,7 +714,8 @@ jobs:
           done
           args=(run --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORMS"
             --app "$APP" --e2e "$E2E" --e2e-platforms "$E2E_PLATFORMS" --store-submit "$STORE_SUBMIT"
-            --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK" --out "$RUNNER_TEMP/cd-out")
+            --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK" --eas-upload "$EAS_UPLOAD"
+            --out "$RUNNER_TEMP/cd-out")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 "$CD_SCRIPTS/cd_app.py" "${args[@]}"
 

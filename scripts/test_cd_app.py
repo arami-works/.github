@@ -870,3 +870,40 @@ class ModesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EasUploadOffTest(unittest.TestCase):
+    """eas_upload: false (aramiclaw): builds reach testers through Firebase only."""
+
+    def test_no_upload_step_on_any_path(self):
+        cases = [
+            cfg(),
+            cfg(e2e=True, environment="master", message="v1.4.0"),
+            cfg(firebase_groups="develop"),
+        ]
+        for c in cases:
+            c.eas_upload = False
+            for platform in ("android", "ios"):
+                with self.subTest(env=c.environment, platform=platform, e2e=c.e2e):
+                    steps = cd_app.plan_platform(c, EAS, platform, H, [])
+                    uploads = [s.name for s in steps if s.name.startswith("upload ")]
+                    self.assertEqual(uploads, [])
+                    self.assertTrue(any(s.name.startswith("build ") for s in steps))
+
+    def test_builds_still_run(self):
+        c = cfg(e2e=True, environment="master", message="v1.4.0")
+        c.eas_upload = False
+        steps = cd_app.plan_platform(c, EAS, "android", H, [])
+        self.assertEqual(names(steps), ["build master", "build e2e-master"])
+
+    def test_default_keeps_uploads(self):
+        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
+        self.assertIn("upload develop", names(steps))
+
+    def test_cli_accepts_the_flag(self):
+        import subprocess, sys as _sys
+        out = subprocess.run(
+            [_sys.executable, cd_app.__file__, "run", "--help"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertIn("--eas-upload", out)

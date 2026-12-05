@@ -752,6 +752,7 @@ jobs:
           path: |
             ${{ runner.temp }}/cd-out/
             !${{ runner.temp }}/cd-out/*/e2e/**
+            !${{ runner.temp }}/cd-out/*/npm-cache/**
           if-no-files-found: ignore
           retention-days: 14
 

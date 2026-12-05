@@ -351,6 +351,11 @@ def plan_platform(
                         Step(
                             f"firebase {target_name}",
                             [
+                                # A private npm cache per platform and run: the shared
+                                # ~/.npm/_npx on the Studio is written by every runner at
+                                # once and kept ending up with truncated files (INF-2195).
+                                "env",
+                                f"npm_config_cache={out}/npm-cache",
                                 "npx",
                                 "--yes",
                                 FIREBASE_TOOLS,

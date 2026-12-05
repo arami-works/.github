@@ -249,8 +249,10 @@ class PlanTest(unittest.TestCase):
         )
         fb = steps[1]
         self.assertEqual(
-            fb.argv[:6],
+            fb.argv[:8],
             [
+                "env",
+                "npm_config_cache=/out/ios/npm-cache",
                 "npx",
                 "--yes",
                 "firebase-tools@15.8.0",
@@ -260,7 +262,7 @@ class PlanTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            fb.argv[6:10], ["1:111:ios:bb", "--groups", "testers", "--release-notes"]
+            fb.argv[8:12], ["1:111:ios:bb", "--groups", "testers", "--release-notes"]
         )
         self.assertTrue(steps[2].name == "upload develop" and not steps[2].fatal)
 
@@ -341,7 +343,7 @@ class PlanTest(unittest.TestCase):
                 "upload master",
             ],
         )
-        self.assertEqual(steps[2].argv[4], "/out/android/master-apk.apk")
+        self.assertEqual(steps[2].argv[6], "/out/android/master-apk.apk")
 
     def test_master_internal_profile_is_preferred_over_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -361,7 +363,7 @@ class PlanTest(unittest.TestCase):
                 "upload master",
             ],
         )
-        self.assertEqual(steps[2].argv[4], "/out/android/master-internal.apk")
+        self.assertEqual(steps[2].argv[6], "/out/android/master-internal.apk")
 
     def test_internal_profile_must_build_an_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -632,7 +634,9 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(failed, [])
         self.assertEqual(calls.count("upload develop"), 1 + cd_app.NETWORK_RETRIES)
         self.assertIn("firebase develop", calls)  # distribution ran before the upload
-        self.assertTrue(any("upload develop failed" in l and "continuing" in l for l in logs))
+        self.assertTrue(
+            any("upload develop failed" in l and "continuing" in l for l in logs)
+        )
 
     def test_a_failed_build_is_not_retried(self):
         calls, logs, pauses = [], [], []

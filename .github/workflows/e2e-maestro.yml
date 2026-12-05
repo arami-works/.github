@@ -586,6 +586,44 @@ jobs:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
 
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import json, os, sys
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  needles.add(value.encode())
+                  needles.add(json.dumps(value)[1:-1].encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if name.endswith(".apk") or os.path.islink(path):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
+
       - name: Upload artifacts
         if: failure()
         uses: actions/upload-artifact@v7
@@ -867,6 +905,44 @@ jobs:
           mode: release
           slot: ${{ steps.lock.outputs.slot }}
 
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import json, os, sys
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  needles.add(value.encode())
+                  needles.add(json.dumps(value)[1:-1].encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if name.endswith(".apk") or os.path.islink(path):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
+
       - name: Upload artifacts
         if: failure()
         uses: actions/upload-artifact@v7
@@ -990,6 +1066,44 @@ jobs:
         env:
           COMMAND: ${{ inputs.teardown-command }}
         run: bash -euo pipefail -c "$COMMAND"
+
+      # Maestro's debug output records the flow variables, the test account included
+      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
+      # file before the artifacts leave the runner. Build outputs the upload skips
+      # are skipped here too.
+      - name: Redact test account
+        if: failure()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import json, os, sys
+          needles = set()
+          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+              value = os.environ.get(key, "")
+              if len(value) >= 4:
+                  needles.add(value.encode())
+                  needles.add(json.dumps(value)[1:-1].encode())
+          root = sys.argv[1]
+          if not needles or not os.path.isdir(root):
+              sys.exit(0)
+          skip_dirs = {"Build", "Index.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex"}
+          changed = 0
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.endswith(".app")]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  if name.endswith(".apk") or os.path.islink(path):
+                      continue
+                  with open(path, "rb") as fh:
+                      data = fh.read()
+                  new = data
+                  for needle in sorted(needles, key=len, reverse=True):
+                      new = new.replace(needle, b"***")
+                  if new != data:
+                      with open(path, "wb") as fh:
+                          fh.write(new)
+                      changed += 1
+          print(f"Redacted the test account in {changed} file(s).")
+          PY
 
       - name: Upload artifacts
         if: failure()

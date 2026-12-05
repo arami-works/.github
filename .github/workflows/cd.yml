@@ -362,6 +362,8 @@ jobs:
             # Local migration files exist (the step's condition), so zero parsed rows fails closed.
             args=(--fail-on local-only --require-rows --hint "$hint")
             if [ "$DRY_RUN" = "true" ]; then args+=(--warn-only); fi
+            # INF-2193: develop's ref must be a branch, never the main (production) database.
+            if [ "$ENVIRONMENT" = "develop" ]; then args+=(--forbid-environment production); fi
             printf '%s\n' "$list" | python3 "$CD_SCRIPTS/cd_plan.py" migrations "${args[@]}"
           }
           guard 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
@@ -486,6 +488,8 @@ jobs:
           args=(--fail-on remote-only --hint "Reconcile the history (supabase migration repair) before deploying (D23).")
           # With local migration files, zero parsed rows means an unknown output format: fail closed.
           if compgen -G 'supabase/migrations/*.sql' > /dev/null; then args+=(--require-rows); fi
+          # INF-2193: stop before db push when develop's ref resolves to the main (production) database.
+          if [ "$ENVIRONMENT" = "develop" ]; then args+=(--forbid-environment production); fi
           printf '%s\n' "$list" | python3 "$CD_SCRIPTS/cd_plan.py" migrations "${args[@]}"
 
       - name: Push migrations

@@ -18,7 +18,9 @@ cd_plan.py migrations --fail-on local-only|remote-only [--warn-only] [--require-
     stdin. local-only: migrations not yet on the remote (the pending-migrations
     guard). remote-only: remote history with no local file (D23). Exits 1 when any
     are found, unless --warn-only. --require-rows (local migration files exist):
-    zero parsed rows exits 1, even with --warn-only.
+    zero parsed rows exits 1, even with --warn-only. --forbid-environment E: exits 1,
+    even with --warn-only, when the JSON's target.environment is E (develop passes
+    `production`, so a develop deploy never reaches the main database, INF-2193).
 cd_plan.py checklist --dry-run true|false [--platforms app=android,ios] backend=true app=false ...
     Prints the checklist table (also to $GITHUB_STEP_SUMMARY); a ticked target with
     platforms shows them, e.g. `yes (android, ios)`.
@@ -75,9 +77,7 @@ def validate(
     if environment not in ("develop", "master"):
         raise PlanError(f"environment must be develop or master, got {environment!r}")
     if targets is not None and not any(targets.get(t) == "true" for t in TARGETS):
-        raise PlanError(
-            "nothing ticked: tick at least one of " + ", ".join(TARGETS)
-        )
+        raise PlanError("nothing ticked: tick at least one of " + ", ".join(TARGETS))
     if environment == "master":
         if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
             raise PlanError(
@@ -130,8 +130,11 @@ def parse_migration_list(text: str) -> list[tuple[str, str]]:
         except ValueError:
             continue
         if isinstance(data, dict) and isinstance(data.get("migrations"), list):
-            return [(str(m.get("local") or ""), str(m.get("remote") or ""))
-                    for m in data["migrations"] if isinstance(m, dict) and (m.get("local") or m.get("remote"))]
+            return [
+                (str(m.get("local") or ""), str(m.get("remote") or ""))
+                for m in data["migrations"]
+                if isinstance(m, dict) and (m.get("local") or m.get("remote"))
+            ]
     rows = []
     for line in text.splitlines():
         cells = [c.strip().strip("`").strip() for c in re.split(r"[|│]", line)]
@@ -140,11 +143,30 @@ def parse_migration_list(text: str) -> list[tuple[str, str]]:
         local, remote = cells[0], cells[1]
         if local.lower() == "local":
             continue
-        if not (re.fullmatch(r"\d+", local or "0") and re.fullmatch(r"\d+", remote or "0")):
+        if not (
+            re.fullmatch(r"\d+", local or "0") and re.fullmatch(r"\d+", remote or "0")
+        ):
             continue  # rule rows (---|--- or ───┼───) and anything else that is not a version
         if local or remote:
             rows.append((local, remote))
     return rows
+
+
+def migration_target_environment(text: str) -> str:
+    """`target.environment` of the JSON `migration list` prints (CLI 3), else ''.
+
+    The CLI labels the project's main database `production` and a branch `unverified`."""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and isinstance(data.get("target"), dict):
+            return str(data["target"].get("environment") or "")
+    return ""
 
 
 def local_only(rows):
@@ -217,8 +239,16 @@ def main(argv: list[str]) -> int:
     m.add_argument("--fail-on", choices=["local-only", "remote-only"], required=True)
     m.add_argument("--warn-only", action="store_true")
     m.add_argument("--hint", default="")
-    m.add_argument("--require-rows", action="store_true",
-                   help="local migration files exist: zero parsed rows is an error, never a pass")
+    m.add_argument(
+        "--require-rows",
+        action="store_true",
+        help="local migration files exist: zero parsed rows is an error, never a pass",
+    )
+    m.add_argument(
+        "--forbid-environment",
+        default="",
+        help="fail when the listed target's environment is this (INF-2193)",
+    )
     c = sub.add_parser("checklist")
     c.add_argument("--dry-run", default="false")
     c.add_argument("--platforms", action="append", default=[])
@@ -227,8 +257,12 @@ def main(argv: list[str]) -> int:
 
     try:
         if args.cmd == "validate":
-            targets = dict(t.split("=", 1) for t in args.targets) if args.targets else None
-            out = validate(args.environment, args.tag, args.ref, args.fallback_sha, targets)
+            targets = (
+                dict(t.split("=", 1) for t in args.targets) if args.targets else None
+            )
+            out = validate(
+                args.environment, args.tag, args.ref, args.fallback_sha, targets
+            )
             if not out["environment"]:
                 print("::notice::environment is empty: nothing deploys")
             write_outputs(out)
@@ -248,7 +282,18 @@ def main(argv: list[str]) -> int:
             )
             write_outputs(out)
         elif args.cmd == "migrations":
-            rows = parse_migration_list(sys.stdin.read())
+            text = sys.stdin.read()
+            rows = parse_migration_list(text)
+            if (
+                args.forbid_environment
+                and migration_target_environment(text) == args.forbid_environment
+            ):
+                # Even with --warn-only: a wrong project must never be deployed to or trusted.
+                print(
+                    f"::error::supabase migration list targets a {args.forbid_environment} project. "
+                    "Check this environment's SUPABASE_PROJECT_REF (INF-2193)."
+                )
+                return 1
             if args.require_rows and not rows:
                 # Fail closed: an output format this parser does not know must not pass the guard.
                 print("::error::could not parse supabase migration list")

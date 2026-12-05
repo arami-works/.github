@@ -421,3 +421,56 @@ class Inf2151Test(unittest.TestCase):
         )
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("tag=v1.4.1", r.stdout)
+
+
+def list_json(environment, remote="20240202000000"):
+    target = {"kind": "linked", "project_ref": "abcd"}
+    if environment is not None:
+        target["environment"] = environment
+    return json.dumps({
+        "migrations": [{"local": "20240202000000", "remote": remote, "time": ""}],
+        "message": "Migrations listed",
+        "target": target,
+    }) + "\n"
+
+
+class ForbidEnvironmentTest(unittest.TestCase):
+    """INF-2193: a develop deploy whose SUPABASE_PROJECT_REF is production's ref must stop."""
+
+    def run_cli(self, text, *args):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "migrations", *args],
+            input=text,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_target_environment_is_read_from_json(self):
+        self.assertEqual(cd_plan.migration_target_environment(list_json("production")), "production")
+        self.assertEqual(cd_plan.migration_target_environment(list_json("unverified")), "unverified")
+        self.assertEqual(cd_plan.migration_target_environment(list_json(None)), "")
+        self.assertEqual(cd_plan.migration_target_environment(MIGRATION_LIST_V3), "")
+
+    def test_forbidden_environment_fails_even_with_nothing_pending(self):
+        for extra in ([], ["--warn-only"]):
+            with self.subTest(extra=extra):
+                r = self.run_cli(
+                    list_json("production"),
+                    "--fail-on", "local-only", "--forbid-environment", "production", *extra,
+                )
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(
+                    "::error::supabase migration list targets a production project", r.stdout
+                )
+
+    def test_other_environments_pass(self):
+        for env in ("unverified", None):
+            with self.subTest(env=env):
+                r = self.run_cli(
+                    list_json(env), "--fail-on", "remote-only", "--forbid-environment", "production"
+                )
+                self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_without_the_flag_production_passes(self):
+        r = self.run_cli(list_json("production"), "--fail-on", "remote-only")
+        self.assertEqual(r.returncode, 0, r.stdout)

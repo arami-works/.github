@@ -1,5 +1,23 @@
 # .github
 
+## 2.1.0
+
+### Minor Changes
+
+- [#222](https://github.com/arami-works/.github/pull/222) [`e108edd`](https://github.com/arami-works/.github/commit/e108edd722c58d979ce2fa125d892bdc3f54b0d1) Thanks [@cheunjm](https://github.com/cheunjm)! - aramiworks 0.2.0: stories link the Figma variant they render (or the component set); no Stories frames, and the parity test drops the unique-node check.
+
+### Patch Changes
+
+- [#220](https://github.com/arami-works/.github/pull/220) [`1a37610`](https://github.com/arami-works/.github/commit/1a37610c48ce661b6f53426bdab820a5986d2439) Thanks [@cheunjm](https://github.com/cheunjm)! - The shared workflows call each other at `@v2`, fetch scripts from `v2` by default, and the caller templates use `@v2`.
+
+- [#224](https://github.com/arami-works/.github/pull/224) [`2396f98`](https://github.com/arami-works/.github/commit/2396f9850f759ce93f9ad1ea76fd74d233203f64) Thanks [@cheunjm](https://github.com/cheunjm)! - `agent-rules-sync` names each changeset after the source commit, so a repo that still has an earlier one on main gets a new changeset in the PR.
+
+- [#223](https://github.com/arami-works/.github/pull/223) [`5e89500`](https://github.com/arami-works/.github/commit/5e895000ca9c58de0ee609dd24fe1db980047974) Thanks [@cheunjm](https://github.com/cheunjm)! - `cd.yml`, `ci.yml` and `e2e-maestro.yml` restore setup-node's npm cache only on GitHub-hosted runners: on the Studio, which keeps its own `~/.npm`, the restore cost about 10 minutes per job.
+
+- [#226](https://github.com/arami-works/.github/pull/226) [`65a5087`](https://github.com/arami-works/.github/commit/65a5087419a7205ff9ec8fb7ed66135e7baddade) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: on develop, the pending-migrations check and the backend's history check fail when `supabase migration list` targets a `production` project, so a develop deploy whose `SUPABASE_PROJECT_REF` holds the main database's ref stops before `db push` (`cd_plan.py migrations --forbid-environment`).
+
+- [#227](https://github.com/arami-works/.github/pull/227) [`7d93805`](https://github.com/arami-works/.github/commit/7d93805bd81feacb2a442c42ceddf3adbbee4b3a) Thanks [@cheunjm](https://github.com/cheunjm)! - The Firebase upload runs `npx firebase-tools` with a private npm cache per platform and run, so truncated files in the shared `~/.npm/_npx` can no longer break it. The cache is left out of the `cd-app` artifact.
+
 ## 2.0.0
 
 ### Major Changes

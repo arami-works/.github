@@ -19,8 +19,10 @@ const FIGMA_FILE_KEY = "REPLACE_WITH_FILE_KEY";
 const TITLE_DEPTH = 3;
 const SRC = join(__dirname, "../src");
 
+// The file-name segment after the key is required: @storybook/addon-designs only embeds URLs
+// that match `/design/<key>/<name>`, and shows a blank Design tab for `/design/<key>?node-id=`.
 const FIGMA_URL = new RegExp(
-  `^https://www\\.figma\\.com/design/${FIGMA_FILE_KEY}\\?node-id=(\\d+-\\d+)$`,
+  `^https://www\\.figma\\.com/design/${FIGMA_FILE_KEY}/[\\w-]+\\?node-id=(\\d+-\\d+)$`,
 );
 
 function storyFiles(dir: string): string[] {

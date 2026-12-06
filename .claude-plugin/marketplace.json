@@ -7,7 +7,7 @@
       "name": "aramiworks",
       "source": "./plugins/aramiworks",
       "description": "story-figma-sync skill and the Figma and Storybook rules for the design system and product repos.",
-      "version": "0.3.0"
+      "version": "0.3.1"
     }
   ]
 }

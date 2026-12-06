@@ -1,5 +1,15 @@
 # .github
 
+## 2.3.0
+
+### Minor Changes
+
+- [#239](https://github.com/arami-works/.github/pull/239) [`fb6a6c1`](https://github.com/arami-works/.github/commit/fb6a6c1728d4d213c12be46c3ccbb1f33f758934) Thanks [@cheunjm](https://github.com/cheunjm)! - Remove Slack notifications: `notify-merge.yml` is gone, and `cd.yml` drops the `notify` job, the `slack_channel` input and the `SLACK_BOT_TOKEN` input. Callers must stop passing `slack_channel` first.
+
+### Patch Changes
+
+- [#243](https://github.com/arami-works/.github/pull/243) [`cea631a`](https://github.com/arami-works/.github/commit/cea631aafee9241c98613ca9470b66796e51c492) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: each local app build gets its own empty TMPDIR, so a master build no longer reuses the develop bundle from the shared Metro cache (INF-2236).
+
 ## 2.2.0
 
 ### Minor Changes

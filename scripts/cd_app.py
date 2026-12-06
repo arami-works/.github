@@ -6,7 +6,7 @@
                 [--store-submit false] [--firebase-groups ''] [--sideload-apk false]
                 [--out DIR] [--eas-json eas.json] [--dry-run]
                 [--fingerprint PLATFORM=HASH ...] [--other-fingerprint PLATFORM=HASH ...]
-                [--builds-json PLATFORM=FILE ...]
+                [--builds-json PLATFORM=FILE ...] [--android-version-floor false]
   cd_app.py submit-key-path --environment master [--eas-json eas.json]
 
 Per platform, in this order:
@@ -27,13 +27,16 @@ Per platform, in this order:
      an iOS simulator build) is downloaded when EAS has one, else built and uploaded; an
      Android APK this run's release part built (<env>, else <env>-apk) is copied instead. It
      lands in <out>/<p>/e2e/ for the workflow to upload as artifact e2e-app-<p>.
+With --android-version-floor, before the first Android build the remote versionCode counter is
+raised to major*1000000 + minor*1000 of the app version when it is below (INF-2085 D38), so a
+store build decodes back to major.minor; it never lowers the counter.
 A failing platform fails the run only after the other platform finished.
 
 --dry-run prints every command and runs none. The fingerprint and lookup are read-only:
 they run when EXPO_TOKEN is set; otherwise --fingerprint and --builds-json supply them,
 or a placeholder hash and an empty build list are used.
 
-Environment: EXPO_TOKEN, FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
+Environment: EXPO_TOKEN (also the bearer token of the versionCode floor's GraphQL call), FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 EXPO_ASC_API_KEY_PATH (set when an App Store Connect key is present: internal iOS builds
 then refresh their ad hoc profile), GITHUB_STEP_SUMMARY.
 """
@@ -49,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -451,6 +455,121 @@ def plan_platform(
     return steps
 
 
+# --- android versionCode floor (INF-2085 D38) ------------------------------------------
+
+
+EXPO_GRAPHQL_URL = "https://api.expo.dev/graphql"
+CREATE_APP_VERSION = (
+    "mutation CreateAppVersionMutation($appVersionInput: AppVersionInput!) "
+    "{ appVersion { createAppVersion(appVersionInput: $appVersionInput) { id } } }"
+)
+
+
+def version_floor(version: str) -> int:
+    """major*1,000,000 + minor*1,000 of an app version; the patch is ignored."""
+    m = re.match(r"^(\d+)\.(\d+)(?:\.|$)", version or "")
+    if not m:
+        raise AppError(f"app version {version!r} is not major.minor[.patch]")
+    return int(m.group(1)) * 1_000_000 + int(m.group(2)) * 1_000
+
+
+def ensure_android_version_floor(cfg, eas, env: str, version: str, get_remote, set_remote):
+    """Raise the remote Android versionCode counter to the version's floor. Returns the new
+    value, or None when the counter was already at or above it. Never lowers the counter.
+    The counter is re-read after the set: a set that did nothing must not let a build ship
+    with a versionCode that no longer decodes to major.minor."""
+    floor = version_floor(version)
+    if get_remote() >= floor:
+        return None
+    set_remote(floor)
+    if get_remote() < floor:
+        raise AppError(
+            f"android versionCode counter is still below {floor} after setting it; "
+            f"run `eas build:version:set -p android -e {env}` and set {floor}"
+        )
+    return floor
+
+
+def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
+    """The once-per-run floor step, as a callable for run_platforms. The version, projectId and
+    android.package come from `expo config` with APP_ENV=<env>; the counter is read with
+    `eas build:version:get` and written with the GraphQL mutation `eas build:version:set` sends."""
+    env = cfg.environment
+    get_argv = ["eas", "build:version:get", "-p", "android", "-e", env, "--json", "--non-interactive"]
+
+    def expo_config() -> dict:
+        argv = ["npx", "expo", "config", "--json", "--type", "public"]
+        print(f"$ APP_ENV={env} {shlex.join(argv)}", flush=True)
+        out = subprocess.run(
+            argv, check=True, stdout=subprocess.PIPE, text=True, env={**os.environ, "APP_ENV": env}
+        ).stdout
+        return json.loads(out)
+
+    def get_remote() -> int:
+        print(f"$ {shlex.join(get_argv)}", flush=True)
+        out = subprocess.run(get_argv, check=True, stdout=subprocess.PIPE, text=True).stdout
+        try:
+            return int(json.loads(out)["versionCode"])
+        except (ValueError, KeyError, TypeError) as e:
+            raise AppError(f"no versionCode in eas build:version:get output: {e!r}")
+
+    def run() -> None:
+        try:
+            config = expo_config()
+            version = config["version"]
+            project_id = config["extra"]["eas"]["projectId"]
+            package = config["android"]["package"]
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as e:
+            raise AppError(f"cannot read version, projectId and android.package from expo config: {e!r}")
+        floor = version_floor(version)
+        variables = {  # the floor is the only value ever set
+            "appVersionInput": {
+                "appId": project_id,
+                "platform": "ANDROID",
+                "applicationIdentifier": package,
+                "storeVersion": version,
+                "buildVersion": str(floor),
+            }
+        }
+
+        def set_remote(value: int) -> None:
+            body = {"query": CREATE_APP_VERSION, "variables": variables}
+            req = urllib.request.Request(
+                EXPO_GRAPHQL_URL,
+                data=json.dumps(body).encode(),
+                headers={
+                    "Authorization": f"Bearer {os.environ.get('EXPO_TOKEN', '')}",
+                    "Content-Type": "application/json",
+                },
+            )
+            print(f"$ POST {EXPO_GRAPHQL_URL} CreateAppVersionMutation buildVersion={value}", flush=True)
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                answer = json.loads(resp.read())
+            if answer.get("errors"):
+                raise AppError(f"expo GraphQL rejected the versionCode set: {answer['errors']}")
+
+        if dry_run:
+            print(f"[dry run] versionCode floor {floor} (app version {version})")
+            print(f"[dry run] {shlex.join(get_argv)}")
+            print(f"[dry run] set the counter to {floor} when below it: POST {EXPO_GRAPHQL_URL} "
+                  f"CreateAppVersionMutation (what `eas build:version:set -p android -e {env}` sends), "
+                  f"appId {project_id}, {package}, storeVersion {version}")
+            print(f"[dry run] {shlex.join(get_argv)}  (re-read: must be >= {floor})")
+            return
+        reads: list = []
+
+        def read() -> int:
+            reads.append(get_remote())
+            return reads[-1]
+
+        result = ensure_android_version_floor(cfg, eas, env, version, read, set_remote)
+        line = f"versionCode floor {floor}: remote {reads[0]} -> {'unchanged' if result is None else result}"
+        print(line, flush=True)
+        _summary(f"- **android:** {line}")
+
+    return run
+
+
 # --- run ------------------------------------------------------------------------------
 
 
@@ -478,12 +597,16 @@ def run_platforms(
     log,
     modes: dict | None = None,
     pause=time.sleep,
+    android_floor=None,
 ) -> list:
     """Run every platform; a failure stops that platform only. Returns the failed ones.
     fingerprints(platform) -> (this environment's hash, the other environment's hash);
     list_builds(platform, hash) -> builds. A given `modes` dict gets each release platform's
-    decision, "OTA + build" or "build only", for the app job's `modes` output."""
+    decision, "OTA + build" or "build only", for the app job's `modes` output.
+    android_floor(), when given, runs once before the first Android release build; its
+    failure fails android before anything is built."""
     failed = []
+    floor_done = False
     for platform in platforms:
         log(f"::group::{platform}")
         try:
@@ -499,6 +622,9 @@ def run_platforms(
                     mode = "build only"
                 if modes is not None:
                     modes[platform] = mode
+            if android_floor and not floor_done and platform == "android" and cfg.app and "android" in cfg.platforms:
+                floor_done = True
+                android_floor()
             urls: dict = {}
             for step in plan_platform(cfg, eas, platform, hash_, builds):
                 if step.argv is None:
@@ -639,6 +765,11 @@ def main(argv: list) -> int:
     r.add_argument("--store-submit", default="false")
     r.add_argument("--firebase-groups", default="")
     r.add_argument("--sideload-apk", default="false")
+    r.add_argument(
+        "--android-version-floor",
+        default="false",
+        help="true: raise the remote Android versionCode counter to major*1000000+minor*1000 first",
+    )
     r.add_argument("--eas-upload", default="true", help="false: skip every eas upload")
     r.add_argument("--out", default="build-out")
     r.add_argument("--eas-json", default="eas.json")
@@ -713,6 +844,7 @@ def main(argv: list) -> int:
         dry_runner if args.dry_run else real_runner,
         lambda line: print(line, flush=True),
         modes,
+        android_floor=make_android_floor(cfg, eas, args.dry_run) if _bool(args.android_version_floor) else None,
     )
     gh_output = os.environ.get("GITHUB_OUTPUT")
     if gh_output:

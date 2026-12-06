@@ -95,6 +95,10 @@ on:
         description: "Upload each build to EAS (eas upload --fingerprint). false: builds reach testers through Firebase only, and with no build on record a later run never sends an OTA update"
         type: boolean
         default: true
+      android_version_floor:
+        description: "Before the first Android build, raise the remote versionCode counter to major*1000000 + minor*1000 of the app version when it is below (never lowers it), so a store build decodes back to major.minor"
+        type: boolean
+        default: false
       firebase_groups:
         description: "Firebase App Distribution tester groups for each installable build; empty skips Firebase"
         type: string
@@ -717,6 +721,7 @@ jobs:
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
           EAS_UPLOAD: ${{ inputs.eas_upload }}
+          ANDROID_VERSION_FLOOR: ${{ inputs.android_version_floor }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           # eas-cli treats a set-but-empty variable as set.
@@ -726,6 +731,7 @@ jobs:
           args=(run --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORMS"
             --app "$APP" --e2e "$E2E" --e2e-platforms "$E2E_PLATFORMS" --store-submit "$STORE_SUBMIT"
             --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK" --eas-upload "$EAS_UPLOAD"
+            --android-version-floor "$ANDROID_VERSION_FLOOR"
             --out "$RUNNER_TEMP/cd-out")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 "$CD_SCRIPTS/cd_app.py" "${args[@]}"

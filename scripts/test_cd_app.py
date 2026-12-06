@@ -793,7 +793,7 @@ class SharedFingerprintTest(unittest.TestCase):
 
 
 class ModesTest(unittest.TestCase):
-    """The Slack post reads each release platform's outcome from the app job's output."""
+    """The app job's `modes` output carries each release platform's outcome."""
 
     def run_modes(self, builds):
         modes = {}

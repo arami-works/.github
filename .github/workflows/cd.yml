@@ -28,7 +28,6 @@ name: CD
 #   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
 #   storybook       <storybook_build_command>, vercel deploy storybook-static.
 #   e2e             e2e-maestro.yml on the test builds; master runs only flows tagged smoke.
-#   notify          one Slack post when slack_channel is set, whatever the results.
 #
 # The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
 # at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
@@ -143,10 +142,6 @@ on:
         description: "Dependency install command; empty skips it"
         type: string
         default: "npm ci"
-      slack_channel:
-        description: "Slack channel ID for the release post; empty posts nothing (needs SLACK_BOT_TOKEN)"
-        type: string
-        default: ""
       scripts_ref:
         description: "Ref of arami-works/.github to fetch scripts/cd_*.py from. Default v1; the self-test passes the PR head"
         type: string
@@ -187,8 +182,6 @@ on:
       FIREBASE_SERVICE_ACCOUNT_JSON:
         required: false
       E2E_TEST_ACCOUNTS:
-        required: false
-      SLACK_BOT_TOKEN:
         required: false
     outputs:
       environment:
@@ -915,67 +908,3 @@ jobs:
       environment: ${{ needs.plan.outputs.environment }}
       install-command: ${{ inputs.install_command }}
       node-version: ${{ inputs.node_version }}
-
-  # One post per run, whatever happened. The checklist lines are the jobs' own results
-  # ("off" when the box was not ticked); a Slack failure only warns.
-  notify:
-    name: notify
-    needs: [plan, backend, app, web, storybook, e2e]
-    if: always() && inputs.slack_channel != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Post to Slack
-        env:
-          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          SLACK_CHANNEL: ${{ inputs.slack_channel }}
-          REPOSITORY: ${{ github.repository }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          TARGET: ${{ needs.plan.outputs.tag || needs.plan.outputs.sha || inputs.ref || github.sha }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PLAN: ${{ needs.plan.result }}
-          BACKEND: ${{ inputs.backend && needs.backend.result || 'off' }}
-          APP: ${{ inputs.app && needs.app.result || 'off' }}
-          WEB: ${{ inputs.web && needs.web.result || 'off' }}
-          STORYBOOK: ${{ inputs.storybook && needs.storybook.result || 'off' }}
-          E2E: ${{ inputs.e2e && needs.e2e.result || 'off' }}
-          MODES: ${{ needs.app.outputs.modes }}
-        run: |
-          if [ -z "$SLACK_BOT_TOKEN" ]; then
-            echo "::warning::slack_channel is set but SLACK_BOT_TOKEN is not; nothing posted"
-            exit 0
-          fi
-          esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
-          topic=$(printf '%s' "${REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]' | esc)
-          icon="✅"
-          for r in "$PLAN" "$BACKEND" "$APP" "$WEB" "$STORYBOOK" "$E2E"; do
-            case "$r" in failure|cancelled) icon="❌" ;; esac
-          done
-          dry=""
-          if [ "$DRY_RUN" = "true" ]; then dry=" (dry run)"; fi
-          target="$TARGET"
-          if [ "${#target}" -eq 40 ]; then target="${target:0:7}"; fi
-          text=$(printf '%s [%s]\n%s %s%s' "$icon" "$topic" "${ENVIRONMENT:-nothing to deploy}" "$(printf '%s' "$target" | esc)" "$dry")
-          line() { text+=$(printf '\n• %s: %s' "$1" "$2"); }
-          line plan "$PLAN"
-          line backend "$BACKEND"
-          line app "$APP"
-          IFS=',' read -ra pairs <<< "$MODES"
-          for pair in "${pairs[@]}"; do
-            if [ -n "$pair" ]; then text+=$(printf '\n   ◦ %s: %s' "${pair%%=*}" "${pair#*=}"); fi
-          done
-          line web "$WEB"
-          line storybook "$STORYBOOK"
-          line e2e "$E2E"
-          text+=$(printf '\n→ <%s|run>' "$RUN_URL")
-
-          payload=$(jq -n --arg channel "$SLACK_CHANNEL" --arg text "$text" '{channel: $channel, text: $text}')
-
-          response=$(curl -sS -X POST https://slack.com/api/chat.postMessage \
-            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
-            -H "Content-Type: application/json; charset=utf-8" \
-            --data "$payload") || response=""
-          if ! printf '%s' "$response" | jq -e '.ok == true' > /dev/null 2>&1; then
-            echo "::warning::Slack post failed: $(printf '%s' "$response" | jq -r '.error // "no response"' 2>/dev/null)"
-          fi

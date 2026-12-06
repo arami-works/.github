@@ -466,7 +466,7 @@ def run_platforms(
     """Run every platform; a failure stops that platform only. Returns the failed ones.
     fingerprints(platform) -> (this environment's hash, the other environment's hash);
     list_builds(platform, hash) -> builds. A given `modes` dict gets each release platform's
-    decision, "OTA + build" or "build only", for the Slack post."""
+    decision, "OTA + build" or "build only", for the app job's `modes` output."""
     failed = []
     for platform in platforms:
         log(f"::group::{platform}")

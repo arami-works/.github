@@ -53,4 +53,3 @@ jobs:
       e2e: ${{ inputs.e2e }}
       store_submit: true
       # firebase_groups: testers
-      # slack_channel: C0123456789

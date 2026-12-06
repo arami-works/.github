@@ -1,5 +1,11 @@
 # .github
 
+## 2.3.2
+
+### Patch Changes
+
+- [#249](https://github.com/arami-works/.github/pull/249) [`40c78a0`](https://github.com/arami-works/.github/commit/40c78a06814ea84c847e6fb3875bc6155d928fad) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: e2e reads the `e2e-<env>` build profile only when it builds the test app, so a run that builds its own APK or downloads a test build no longer fails without one.
+
 ## 2.3.1
 
 ### Patch Changes

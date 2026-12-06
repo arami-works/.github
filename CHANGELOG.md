@@ -1,5 +1,11 @@
 # .github
 
+## 2.3.1
+
+### Patch Changes
+
+- [#247](https://github.com/arami-works/.github/pull/247) [`c510708`](https://github.com/arami-works/.github/commit/c51070858de3b5d3ff1afb7b47418eae6a0acdd1) Thanks [@cheunjm](https://github.com/cheunjm)! - The production button no longer fails when develop has not deployed the code yet: `plan` passes with a "Nothing released" warning naming the commit to press Develop on, and every target is skipped.
+
 ## 2.3.0
 
 ### Minor Changes

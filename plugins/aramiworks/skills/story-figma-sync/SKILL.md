@@ -26,9 +26,10 @@ Read these before anything else; never guess them.
 
 1. Find its place in `docs/screens.md`. A new route needs a row; a new Flow or Subflow needs Jace's OK on the name.
 2. Draft in Figma: on page `↳<Screen>` (create it after its `-<Subflow>-` page, or after the `<Flow>` page for a new Subflow), build or extend the component set `<Screen>` from design-system instances (search the design library; never hand-draw what an organism draws). Variants: app `State` only, landing `State × Breakpoint`, every combination, drawn once in light mode. No Theme or Platform variants: check dark by switching the frame's variable mode to `dark` in the Appearance panel, and include a dark screenshot when showing Jace.
-3. Screenshot the component set and show Jace. **Stop until Jace approves.** Apply requested changes in Figma, re-screenshot, ask again.
-4. Write or update `<Screen>.story.tsx`: title `<Flow>/<Subflow>/<Screen>`; app stories one per State (`Default`, `Empty`); landing stories one per variant (`Default`, `DefaultMobile`) with the matching viewport. No `*Dark` stories: dark is the `Mode` toolbar toggle. Each sets `parameters.design.url` to its variant's node.
-5. Build the code to match the approved variants, then run the parity test and Storybook.
+3. Update the `Flowchart: <name>` frame on the screen's Subflow page and its Flow page (instances of the new or changed variants, labeled arrows, per `screen-organization.md` in `arami-works/conventions`). A new Flow or Subflow gets its own chart.
+4. Screenshot the component set and show Jace. **Stop until Jace approves.** Apply requested changes in Figma, re-screenshot, ask again.
+5. Write or update `<Screen>.story.tsx`: title `<Flow>/<Subflow>/<Screen>`; app stories one per State (`Default`, `Empty`); landing stories one per variant (`Default`, `DefaultMobile`) with the matching viewport. No `*Dark` stories: dark is the `Mode` toolbar toggle. Each sets `parameters.design.url` to its variant's node.
+6. Build the code to match the approved variants, then run the parity test and Storybook.
 
 ### 2. Design-system component (`arami-works/design`)
 
@@ -41,6 +42,7 @@ Report, then fix only what Jace approves.
 - **Code side:** run the repo's parity test.
 - **Figma side** (read-only `use_figma`, one call for pages, then one per page in parallel):
   - `Cover` is the first page.
+  - Every Flow and Subflow label page holds one `Flowchart: <name>` frame whose nodes are instances (not screenshots) of existing variants.
   - Page order matches the convention; every Flow and Subflow in `docs/screens.md` has its label page; no screen page outside a Subflow.
   - Each `↳` page holds exactly one component set, named like the page, with the variant properties for its kind and every combination present. A leftover `Theme` or `Platform` property is a mismatch.
   - Every story's `design.url` node exists and is the variant it renders (with the story's State, and Breakpoint) or, for a story that shows several variants, the component set.

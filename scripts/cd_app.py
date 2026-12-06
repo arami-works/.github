@@ -52,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -493,25 +494,50 @@ def ensure_android_version_floor(cfg, eas, env: str, version: str, get_remote, s
 def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
     """The once-per-run floor step, as a callable for run_platforms. The version, projectId and
     android.package come from `expo config` with APP_ENV=<env>; the counter is read with
-    `eas build:version:get` and written with the GraphQL mutation `eas build:version:set` sends."""
+    `eas build:version:get` and written with the GraphQL mutation `eas build:version:set` sends.
+    Every failure is an AppError, so it fails Android only."""
     env = cfg.environment
-    get_argv = ["eas", "build:version:get", "-p", "android", "-e", env, "--json", "--non-interactive"]
+    by_hand = f"`eas build:version:set -p android -e {env}`"
+    get_argv = [
+        "eas",
+        "build:version:get",
+        "-p",
+        "android",
+        "-e",
+        env,
+        "--json",
+        "--non-interactive",
+    ]
 
     def expo_config() -> dict:
         argv = ["npx", "expo", "config", "--json", "--type", "public"]
         print(f"$ APP_ENV={env} {shlex.join(argv)}", flush=True)
         out = subprocess.run(
-            argv, check=True, stdout=subprocess.PIPE, text=True, env={**os.environ, "APP_ENV": env}
+            argv,
+            check=True,
+            stdout=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "APP_ENV": env},
         ).stdout
         return json.loads(out)
 
     def get_remote() -> int:
         print(f"$ {shlex.join(get_argv)}", flush=True)
-        out = subprocess.run(get_argv, check=True, stdout=subprocess.PIPE, text=True).stdout
         try:
+            out = subprocess.run(
+                get_argv, check=True, stdout=subprocess.PIPE, text=True
+            ).stdout
             return int(json.loads(out)["versionCode"])
-        except (ValueError, KeyError, TypeError) as e:
-            raise AppError(f"no versionCode in eas build:version:get output: {e!r}")
+        except subprocess.CalledProcessError as e:
+            raise AppError(
+                f"`{shlex.join(get_argv)}` exited {e.returncode} (environment {env}): "
+                f"check EXPO_TOKEN, or set the counter by hand with {by_hand}"
+            )
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise AppError(
+                f"cannot read the android versionCode of {env} from "
+                f"`{shlex.join(get_argv)}`: {e!r}; set it by hand with {by_hand}"
+            )
 
     def run() -> None:
         try:
@@ -519,8 +545,17 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
             version = config["version"]
             project_id = config["extra"]["eas"]["projectId"]
             package = config["android"]["package"]
-        except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as e:
-            raise AppError(f"cannot read version, projectId and android.package from expo config: {e!r}")
+        except (
+            subprocess.CalledProcessError,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as e:
+            raise AppError(
+                "cannot read version, projectId and android.package from "
+                f"`expo config` (APP_ENV={env}): {e!r}"
+            )
         floor = version_floor(version)
         variables = {  # the floor is the only value ever set
             "appVersionInput": {
@@ -542,18 +577,38 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
                     "Content-Type": "application/json",
                 },
             )
-            print(f"$ POST {EXPO_GRAPHQL_URL} CreateAppVersionMutation buildVersion={value}", flush=True)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                answer = json.loads(resp.read())
+            print(
+                f"$ POST {EXPO_GRAPHQL_URL} CreateAppVersionMutation buildVersion={value}",
+                flush=True,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    answer = json.loads(resp.read())
+            except urllib.error.HTTPError as e:
+                raise AppError(
+                    f"expo GraphQL answered HTTP {e.code} setting the android versionCode "
+                    f"of {env} to {value}: check EXPO_TOKEN, or run {by_hand}"
+                )
+            except (OSError, ValueError) as e:
+                raise AppError(
+                    f"expo GraphQL call failed setting the android versionCode of {env} "
+                    f"to {value}: {e!r}; run {by_hand}"
+                )
             if answer.get("errors"):
-                raise AppError(f"expo GraphQL rejected the versionCode set: {answer['errors']}")
+                raise AppError(
+                    f"expo GraphQL rejected the versionCode set of {env}: "
+                    f"{answer['errors']}; run {by_hand}"
+                )
 
         if dry_run:
             print(f"[dry run] versionCode floor {floor} (app version {version})")
             print(f"[dry run] {shlex.join(get_argv)}")
-            print(f"[dry run] set the counter to {floor} when below it: POST {EXPO_GRAPHQL_URL} "
-                  f"CreateAppVersionMutation (what `eas build:version:set -p android -e {env}` sends), "
-                  f"appId {project_id}, {package}, storeVersion {version}")
+            print(
+                f"[dry run] set the counter to {floor} when below it: POST "
+                f"{EXPO_GRAPHQL_URL} CreateAppVersionMutation (what "
+                f"`eas build:version:set -p android -e {env}` sends), appId "
+                f"{project_id}, {package}, storeVersion {version}"
+            )
             print(f"[dry run] {shlex.join(get_argv)}  (re-read: must be >= {floor})")
             return
         reads: list = []
@@ -563,7 +618,8 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
             return reads[-1]
 
         result = ensure_android_version_floor(cfg, eas, env, version, read, set_remote)
-        line = f"versionCode floor {floor}: remote {reads[0]} -> {'unchanged' if result is None else result}"
+        shown = "unchanged" if result is None else result
+        line = f"versionCode floor {floor}: remote {reads[0]} -> {shown}"
         print(line, flush=True)
         _summary(f"- **android:** {line}")
 

@@ -1,11 +1,15 @@
 """Tests for cd_app. Run: python3 -m unittest scripts/test_cd_app.py"""
 
+import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -975,3 +979,302 @@ class FreshTmpdirTest(unittest.TestCase):
     def test_other_steps_keep_the_environment(self):
         steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
         self.assertTrue(all(not s.tmpdir for s in steps if not s.name.startswith("build ")))
+
+
+class VersionFloorTest(unittest.TestCase):
+    def ensure(self, remote, version="1.5.0", reread=None):
+        """Runs the guard; returns (result, values passed to set_remote). `reread` is the
+        counter after the set (default: the set value took)."""
+        state = {"value": remote}
+        calls = []
+
+        def set_remote(v):
+            calls.append(v)
+            state["value"] = v if reread is None else reread
+
+        result = cd_app.ensure_android_version_floor(
+            cfg(), EAS, "master", version, lambda: state["value"], set_remote
+        )
+        return result, calls
+
+    def test_version_floor(self):
+        self.assertEqual(cd_app.version_floor("1.5.0"), 1_005_000)
+        self.assertEqual(cd_app.version_floor("2.0.3"), 2_000_000)
+        self.assertEqual(cd_app.version_floor("1.4.12"), 1_004_000)
+
+    def test_version_floor_rejects_a_non_version(self):
+        with self.assertRaises(cd_app.AppError):
+            cd_app.version_floor("next")
+
+    def test_raises_counter_below_floor(self):
+        result, calls = self.ensure(1_004_007)
+        self.assertEqual(calls, [1_005_000])
+        self.assertEqual(result, 1_005_000)
+
+    def test_leaves_counter_at_or_above_floor(self):
+        result, calls = self.ensure(1_005_002)
+        self.assertEqual(calls, [])
+        self.assertIsNone(result)
+
+    def test_leaves_counter_exactly_at_floor(self):
+        self.assertEqual(self.ensure(1_005_000)[1], [])
+
+    def test_fails_when_still_below_floor(self):
+        with self.assertRaisesRegex(
+            cd_app.AppError, "eas build:version:set -p android -e master"
+        ):
+            self.ensure(1_004_007, reread=1_004_007)
+
+    def test_failure_names_the_floor(self):
+        with self.assertRaisesRegex(cd_app.AppError, "1005000"):
+            self.ensure(1_004_007, reread=1_004_007)
+
+
+class VersionFloorRunTest(unittest.TestCase):
+    def run_it(self, floor, platforms=("ios", "android"), c=None):
+        log, order = [], []
+
+        def runner(step):
+            order.append(step.name)
+            return 0
+
+        def floor_fn():
+            order.append("floor")
+            floor()
+
+        failed = cd_app.run_platforms(
+            c or cfg(environment="master", platforms=list(platforms)),
+            EAS,
+            list(platforms),
+            lambda p: ("a" * 40, "b" * 40),
+            lambda p, h: [],
+            runner,
+            log.append,
+            android_floor=floor_fn,
+        )
+        return failed, order, log
+
+    def test_floor_runs_once_before_the_first_android_build(self):
+        failed, order, _ = self.run_it(lambda: None)
+        self.assertEqual(failed, [])
+        self.assertEqual(order.count("floor"), 1)
+        # iOS goes first in this run: its build comes before the floor, Android's after it
+        builds = [i for i, n in enumerate(order) if n == "build master"]
+        self.assertEqual(len(builds), 2)
+        self.assertLess(builds[0], order.index("floor"))
+        self.assertLess(order.index("floor"), builds[1])
+
+    def test_floor_failure_fails_android_without_building(self):
+        def boom():
+            raise cd_app.AppError("floor not applied")
+
+        failed, order, log = self.run_it(boom, platforms=("android",))
+        self.assertEqual(failed, ["android"])
+        self.assertNotIn("build master", order)
+        self.assertTrue(any("floor not applied" in line for line in log))
+
+    def test_no_floor_without_an_android_release(self):
+        _, order, _ = self.run_it(lambda: None, platforms=("ios",))
+        self.assertNotIn("floor", order)
+
+    def test_floor_off_by_default(self):
+        failed = cd_app.run_platforms(
+            cfg(environment="master", platforms=["android"]),
+            EAS,
+            ["android"],
+            lambda p: ("a" * 40, "b" * 40),
+            lambda p, h: [],
+            lambda s: 0,
+            lambda line: None,
+        )
+        self.assertEqual(failed, [])
+
+
+class VersionFloorDryRunTest(unittest.TestCase):
+    def test_dry_run_prints_floor_steps_before_the_build(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            eas = root / "eas.json"
+            eas.write_text(json.dumps(EAS))
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            fake_npx = bin_dir / "npx"
+            fake_npx.write_text(
+                "#!/bin/sh\n"
+                'echo \'{"version":"1.5.0","extra":{"eas":{"projectId":"pid"}},'
+                '"android":{"package":"so.arami.app"}}\'\n'
+            )
+            fake_npx.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            env.pop("EXPO_TOKEN", None)
+            out = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "run",
+                    "--environment",
+                    "master",
+                    "--message",
+                    "t",
+                    "--platforms",
+                    "android",
+                    "--android-version-floor",
+                    "true",
+                    "--dry-run",
+                    "--eas-json",
+                    str(eas),
+                    "--fingerprint",
+                    f"android={H}",
+                    "--other-fingerprint",
+                    f"android={'b' * 40}",
+                    "--builds-json",
+                    "android=/dev/null",
+                ],
+                capture_output=True,
+                check=False,
+                text=True,
+                cwd=root,
+                env=env,
+            )
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        text = out.stdout
+        self.assertIn("versionCode floor 1005000", text)
+        self.assertIn("eas build:version:get -p android -e master", text)
+        self.assertIn("eas build:version:set -p android -e master", text)
+        self.assertIn("appId pid, so.arami.app, storeVersion 1.5.0", text)
+        self.assertLess(
+            text.index("build:version:get"), text.index("eas build --local")
+        )
+
+
+EXPO_CONFIG = json.dumps(
+    {
+        "version": "1.5.0",
+        "extra": {"eas": {"projectId": "pid"}},
+        "android": {"package": "so.arami.app"},
+    }
+)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode()
+
+
+class VersionFloorLivePathTest(unittest.TestCase):
+    """The non-dry path of make_android_floor with subprocess.run and urlopen mocked."""
+
+    def run_floor(self, counters, answer=None, eas_code=0, urlopen_error=None):
+        """counters: successive versionCode values eas build:version:get prints."""
+        gets = list(counters)
+        requests = []
+
+        def fake_run(argv, **kw):
+            if argv[0] == "npx":
+                return subprocess.CompletedProcess(argv, 0, stdout=EXPO_CONFIG)
+            if eas_code:
+                raise subprocess.CalledProcessError(eas_code, argv)
+            out = json.dumps({"versionCode": gets.pop(0)})
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        def fake_urlopen(req, timeout=None):
+            requests.append(req)
+            if urlopen_error:
+                raise urlopen_error
+            return FakeResponse(answer or {"data": {}})
+
+        env = {"EXPO_TOKEN": "tok-123"}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(cd_app.subprocess, "run", fake_run),
+            mock.patch.object(cd_app.urllib.request, "urlopen", fake_urlopen),
+            mock.patch("sys.stdout"),
+        ):
+            cd_app.make_android_floor(cfg(environment="master"), EAS, False)()
+        return requests
+
+    def test_sets_the_floor_with_the_mutation_and_bearer_token(self):
+        reqs = self.run_floor(["1004007", 1_005_000])
+        self.assertEqual(len(reqs), 1)
+        req = reqs[0]
+        self.assertEqual(req.full_url, "https://api.expo.dev/graphql")
+        self.assertEqual(req.get_header("Authorization"), "Bearer tok-123")
+        body = json.loads(req.data)
+        self.assertIn(
+            "createAppVersion(appVersionInput: $appVersionInput)", body["query"]
+        )
+        self.assertIn("mutation CreateAppVersionMutation", body["query"])
+        self.assertEqual(
+            body["variables"]["appVersionInput"],
+            {
+                "appId": "pid",
+                "platform": "ANDROID",
+                "applicationIdentifier": "so.arami.app",
+                "storeVersion": "1.5.0",
+                "buildVersion": "1005000",
+            },
+        )
+
+    def test_versioncode_is_parsed_from_the_json_output(self):
+        # "1005002" (a string) and 1005002 (an int) both parse; at or above the floor: no POST
+        self.assertEqual(self.run_floor([1_005_002]), [])
+        self.assertEqual(self.run_floor(["1005002"]), [])
+
+    def test_graphql_errors_are_an_app_error(self):
+        with self.assertRaisesRegex(cd_app.AppError, "rejected.*boom"):
+            self.run_floor([1_004_000], answer={"errors": [{"message": "boom"}]})
+
+    def test_non_object_answer_is_an_app_error(self):
+        for answer in ([{"errors": []}], "ok", 7):
+            with self.subTest(answer=answer):
+                with self.assertRaisesRegex(cd_app.AppError, "not a JSON object"):
+                    self.run_floor([1_004_000], answer=answer)
+
+    def test_http_error_is_an_app_error_without_the_token(self):
+        err = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b""))
+        with self.assertRaises(cd_app.AppError) as ctx:
+            self.run_floor([1_004_000], urlopen_error=err)
+        self.assertIn("HTTP 401", str(ctx.exception))
+        self.assertIn("eas build:version:set -p android -e master", str(ctx.exception))
+        self.assertNotIn("tok-123", str(ctx.exception))
+
+    def test_network_error_is_an_app_error(self):
+        err = urllib.error.URLError("no route")
+        with self.assertRaisesRegex(cd_app.AppError, "GraphQL call failed"):
+            self.run_floor([1_004_000], urlopen_error=err)
+
+    def test_eas_non_zero_exit_is_an_app_error(self):
+        with self.assertRaisesRegex(cd_app.AppError, "exited 1.*build:version:set"):
+            self.run_floor([], eas_code=1)
+
+    def test_floor_failure_fails_android_only(self):
+        def boom():
+            raise cd_app.AppError("floor failed")
+
+        log, order = [], []
+
+        def runner(step):
+            order.append(step.name)
+            return 0
+
+        failed = cd_app.run_platforms(
+            cfg(environment="master", platforms=["ios", "android"]),
+            EAS,
+            ["ios", "android"],
+            lambda p: ("a" * 40, "b" * 40),
+            lambda p, h: [],
+            runner,
+            log.append,
+            android_floor=boom,
+        )
+        self.assertEqual(failed, ["android"])
+        self.assertEqual(order.count("build master"), 1)  # iOS built, Android did not

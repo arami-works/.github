@@ -45,6 +45,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -90,6 +91,9 @@ class Step:
     fatal: bool = True  # False: a failure after the retries is a warning, the platform goes on
     output: str = ""  # file the step writes; its directory is created first
     retries: int = 0  # extra attempts after a non-zero exit (idempotent network steps only)
+    # emptied, then passed as TMPDIR: Metro caches transforms in os.tmpdir() and its key
+    # ignores EXPO_PUBLIC_* values, so a shared cache ships another environment's (INF-2236)
+    tmpdir: str = ""
 
 
 # --- eas.json -------------------------------------------------------------------------
@@ -230,7 +234,12 @@ def _build_and_upload(
     if platform == "ios" and asc_key and internal_device:
         # Devices added with `eas device:create` can install this build.
         argv.append("--refresh-ad-hoc-provisioning-profile")
-    build = Step(f"build {profile_name}", argv, output=path)
+    build = Step(
+        f"build {profile_name}",
+        argv,
+        output=path,
+        tmpdir=str(Path(path).parent / f"tmp-{profile_name}"),
+    )
     upload = (
         Step(
             f"upload {profile_name}",
@@ -522,12 +531,18 @@ def _summary(line: str) -> None:
 def real_runner(step: Step):
     if step.output:
         Path(step.output).parent.mkdir(parents=True, exist_ok=True)
+    env = None
+    if step.tmpdir:
+        shutil.rmtree(step.tmpdir, ignore_errors=True)
+        Path(step.tmpdir).mkdir(parents=True)
+        env = {**os.environ, "TMPDIR": step.tmpdir}
+        print(f"TMPDIR={step.tmpdir} (empty)", flush=True)
     print(f"$ {shlex.join(step.argv)}", flush=True)
     if not step.capture_url:
-        return subprocess.run(step.argv).returncode
+        return subprocess.run(step.argv, env=env).returncode
     url = ""
     with subprocess.Popen(
-        step.argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        step.argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
     ) as proc:
         for line in proc.stdout:
             sys.stdout.write(line)

@@ -907,3 +907,48 @@ class EasUploadOffTest(unittest.TestCase):
             capture_output=True, text=True, check=True,
         ).stdout
         self.assertIn("--eas-upload", out)
+
+
+class FreshTmpdirTest(unittest.TestCase):
+    """INF-2236: Metro's cache lives in os.tmpdir() and ignores EXPO_PUBLIC_* values, so each
+    local build gets its own empty TMPDIR; otherwise a master build reuses develop's bundle."""
+
+    def test_every_local_build_has_its_own_tmpdir(self):
+        c = cfg(e2e=True, environment="master", message="v1.4.0", firebase_groups="master")
+        for platform in ("android", "ios"):
+            builds = [
+                s for s in cd_app.plan_platform(c, EAS, platform, H, [])
+                if s.name.startswith("build ")
+            ]
+            self.assertTrue(builds)
+            dirs = [s.tmpdir for s in builds]
+            self.assertTrue(all(dirs), dirs)
+            self.assertEqual(len(set(dirs)), len(dirs))
+            for s in builds:
+                self.assertEqual(Path(s.tmpdir).parent, Path(s.output).parent)
+
+    def test_runner_empties_the_tmpdir_and_passes_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            tmp = Path(root) / "tmp-master"
+            tmp.mkdir()
+            (tmp / "metro-cache").mkdir()
+            (tmp / "metro-cache" / "stale").write_text("develop")
+            out = Path(root) / "seen"
+            step = cd_app.Step(
+                "build master",
+                [sys.executable, "-c",
+                 (
+                     "import os,sys,tempfile;"
+                     "open(sys.argv[1],'w').write(tempfile.gettempdir()+'|'+str(os.listdir(tempfile.gettempdir())))"
+                 ),
+                 str(out)],
+                tmpdir=str(tmp),
+            )
+            self.assertEqual(cd_app.real_runner(step), 0)
+            seen_dir, listing = out.read_text().split("|")
+            self.assertEqual(Path(seen_dir).resolve(), tmp.resolve())
+            self.assertEqual(listing, "[]")
+
+    def test_other_steps_keep_the_environment(self):
+        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
+        self.assertTrue(all(not s.tmpdir for s in steps if not s.name.startswith("build ")))

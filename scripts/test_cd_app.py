@@ -503,6 +503,29 @@ class PlanTest(unittest.TestCase):
         ):
             cd_app.plan_platform(cfg(e2e=True), eas, "android", H, [])
 
+    def test_run_apk_needs_no_e2e_profile(self):
+        eas = {"build": {"develop": {"android": {"buildType": "apk"}}}}
+        steps = cd_app.plan_platform(cfg(e2e=True), eas, "android", H, [])
+        self.assertEqual(
+            names(steps), ["build develop", "upload develop", "copy develop for e2e"]
+        )
+        self.assertEqual(steps[-1].output, "/out/android/e2e/app.apk")
+
+    def test_downloaded_build_needs_no_e2e_profile(self):
+        eas = {"build": {"develop": {}}}
+        steps = cd_app.plan_platform(
+            cfg(app=False, e2e=True), eas, "android", H, [build()]
+        )
+        self.assertEqual(names(steps), ["download e2e-develop"])
+        self.assertEqual(steps[-1].output, "/out/android/e2e/app.apk")
+
+    def test_downloaded_ios_build_needs_no_e2e_profile(self):
+        eas = {"build": {"develop": {}}}
+        sim = build(platform="IOS", url="https://expo.dev/a/b.tar.gz", sim=True)
+        steps = cd_app.plan_platform(cfg(app=False, e2e=True), eas, "ios", H, [sim])
+        self.assertEqual(names(steps), ["download e2e-develop"])
+        self.assertEqual(steps[-1].output, "/out/ios/e2e/app.tar.gz")
+
 
 class DryRunTest(unittest.TestCase):
     """The CLI in --dry-run with fixture lookups prints the plan and runs nothing."""

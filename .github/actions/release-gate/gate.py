@@ -11,7 +11,9 @@ jobs prove it: see `deployed`; commit statuses are never read); code differs fro
 commit (the tested commit) beyond version fields, CHANGELOG.md, .changeset/ and openwiki/
 (wiki merges land after every push and ship nowhere);
 (--require-e2e) the tested commit has no run whose e2e jobs prove it (see `tested`).
-Every failure message ends in `press the release button first`.
+Every failure message ends in `press the release button first`. Exit 2 means develop has
+not deployed this code yet (no deploy, code differs, no green e2e); exit 1 is a real error
+(not on main, deploys unverifiable). cd.yml turns exit 2 into a skipped, green release.
 
 The SHA's own CI is not read: the release button runs CI and refuses to deploy a commit
 whose `ci / gate` is not green, so the tested commit passed CI, and the SHA may differ
@@ -300,9 +302,18 @@ def code_differs(cwd, tested, sha, version):
     return False
 
 
+NEEDS_DEVELOP = 2  # exit code: nothing wrong, develop just has to deploy this code first
+
+
 def fail(msg):
     print(msg, file=sys.stderr)
     return 1
+
+
+def needs_develop(msg):
+    """Not an error: the release waits for a develop deploy of this code (INF-2263)."""
+    print(msg, file=sys.stderr)
+    return NEEDS_DEVELOP
 
 
 def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
@@ -316,10 +327,10 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
     except UnverifiedDeploys as e:
         return fail(f"{e}: {HINT}")
     if not tested:
-        return fail(f"no develop deploy before {sha[:7]}: {HINT}")
+        return needs_develop(f"no develop deploy before {sha[:7]}: {HINT}")
 
     if code_differs(cwd, tested, sha, version):
-        return fail(f"code differs from the last develop deploy {tested[:7]}: {HINT}")
+        return needs_develop(f"code differs from the last develop deploy {tested[:7]}: {HINT}")
 
     if require_e2e:
         try:
@@ -327,7 +338,7 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
         except UnverifiedDeploys:
             return fail(f"could not verify develop deploys on {tested[:7]}: {HINT}")
         if not e2e_ok:
-            return fail(f"{tested[:7]} has no green develop e2e: {HINT}")
+            return needs_develop(f"{tested[:7]} has no green develop e2e: {HINT}")
 
     print(f"gate ok: {sha} matches the develop deploy {tested[:7]}")
     return 0

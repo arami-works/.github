@@ -28,7 +28,7 @@ Read these before anything else; never guess them.
 2. Draft in Figma: on page `↳<Screen>` (create it after its `-<Subflow>-` page, or after the `<Flow>` page for a new Subflow), build or extend the component set `<Screen>` from design-system instances (search the design library; never hand-draw what an organism draws). Variants: app `State` only, landing `State × Breakpoint`, every combination, drawn once in light mode. No Theme or Platform variants: check dark by switching the frame's variable mode to `dark` in the Appearance panel, and include a dark screenshot when showing Jace.
 3. Update the `Flowchart: <name>` frame on the screen's Subflow page and its Flow page (instances of the new or changed variants, labeled arrows, per `screen-organization.md` in `arami-works/conventions`). A new Flow or Subflow gets its own chart.
 4. Screenshot the component set and show Jace. **Stop until Jace approves.** Apply requested changes in Figma, re-screenshot, ask again.
-5. Write or update `<Screen>.story.tsx`: title `<Flow>/<Subflow>/<Screen>`; app stories one per State (`Default`, `Empty`); landing stories one per variant (`Default`, `DefaultMobile`) with the matching viewport. No `*Dark` stories: dark is the `Mode` toolbar toggle. Each sets `parameters.design.url` to its variant's node.
+5. Write or update `<Screen>.story.tsx`: title `<Flow>/<Subflow>/<Screen>`; app stories one per State (`Default`, `Empty`), each export named exactly like its PascalCase `State` value; landing stories one per variant (`Default`, `DefaultMobile`) with the matching viewport. No `*Dark` stories: dark is the `Mode` toolbar toggle. Each sets `parameters.design.url` to its variant's node, and each variant gets `documentationLinks = [{ uri: "<master Storybook>/?path=/story/<story-id>" }]` (the id from the Storybook's `index.json`).
 6. Build the code to match the approved variants, then run the parity test and Storybook.
 
 ### 2. Design-system component (`arami-works/design`)
@@ -47,6 +47,7 @@ Report, then fix only what Jace approves.
   - Each `↳` page holds exactly one component set, named like the page, with the variant properties for its kind and every combination present. A leftover `Theme` or `Platform` property is a mismatch.
   - Every story's `design.url` node exists and is the variant it renders (with the story's State, and Breakpoint) or, for a story that shows several variants, the component set.
   - No `Stories` frames left on any page.
+  - Every variant property name and value is PascalCase (except pass-through code identifiers such as Ionicons names), and every story-linked variant's documentation link opens that story.
 - List mismatches as `story → expected → found`.
 
 ### 4. Backfill an existing screen

@@ -15,7 +15,8 @@ name: CD
 #                   not in changesets pre mode), computes the version and the OTA message, prints
 #                   the checklist. With backend off, migrations missing from the remote database
 #                   fail it unless ignore_pending_migrations is set. On master it then runs the
-#                   release gate (D46); a failed gate fails plan and skips every target.
+#                   release gate (D46): "press Develop first" (exit 2) skips every target with a
+#                   warning and a green run; any other gate failure fails plan.
 #                   In a dry run the job is named `plan (dry run)`, so the gate never counts it.
 #   backend         supabase link; migration list (remote-only history fails, D23); db push;
 #                   functions deploy.
@@ -214,7 +215,7 @@ jobs:
     # checked here too: an unknown environment name would be created on the fly.
     environment: ${{ (inputs.environment == 'develop' || inputs.environment == 'master') && !inputs.backend && !inputs.ignore_pending_migrations && inputs.environment || null }}
     outputs:
-      environment: ${{ steps.validate.outputs.environment }}
+      environment: ${{ steps.gate.outputs.blocked != 'true' && steps.validate.outputs.environment || '' }}
       tag: ${{ steps.validate.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
@@ -366,8 +367,10 @@ jobs:
           guard 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
 
       # D46: production ships what develop last deployed. gate.py comes from the fetched
-      # scripts_ref (not `uses:@v2`, which is a fixed ref), run inside the tag checkout. A
-      # failure fails plan, so every target job is skipped. A dry run runs it too: it only reads.
+      # scripts_ref (not `uses:@v2`, which is a fixed ref), run inside the tag checkout. A dry
+      # run runs it too: it only reads. Exit 2 means "press Develop on this code first"
+      # (INF-2263): plan passes with a warning and blanks `environment`, so every target is
+      # skipped and the run is green, not a failure email. Any other non-zero exit fails plan.
       - name: Master gate
         id: gate
         if: steps.validate.outputs.environment == 'master'
@@ -382,14 +385,29 @@ jobs:
         run: |
           args=(--sha "$SHA" --version "$VERSION")
           if [ "$REQUIRE_E2E" = "true" ]; then args+=(--require-e2e); fi
+          set +e
           python3 "$CD_SCRIPTS/../.github/actions/release-gate/gate.py" "${args[@]}" 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -eq 2 ]; then
+            reason=$(tail -n 1 "$RUNNER_TEMP/cd-guard.log")
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Nothing released::$reason (press Develop on ${SHA:0:7}, then Production)"
+            {
+              echo "### Nothing released"
+              echo "$reason. Press **Develop** on \`${SHA:0:7}\`, wait for it to go green, then press **Production** again."
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$code"
 
       - name: Expected failure
         if: inputs.expect_failure != '' && inputs.dry_run
         env:
           EXPECT: ${{ inputs.expect_failure }}
           PENDING: ${{ steps.pending.outcome }}
-          GATE: ${{ steps.gate.outcome }}
+          GATE: ${{ steps.gate.outputs.blocked == 'true' && 'failure' || steps.gate.outcome }}
         run: |
           if [ "$PENDING" != "failure" ] && [ "$GATE" != "failure" ]; then
             echo "::error::expect_failure is set but neither the pending-migrations guard nor the master gate failed (guard $PENDING, gate $GATE)"
@@ -403,7 +421,7 @@ jobs:
 
       - name: Checklist
         env:
-          ENVIRONMENT: ${{ steps.validate.outputs.environment }}
+          ENVIRONMENT: ${{ steps.gate.outputs.blocked != 'true' && steps.validate.outputs.environment || '' }}
           TARGET: ${{ steps.validate.outputs.tag || steps.version.outputs.sha }}
           VERSION: ${{ steps.version.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}

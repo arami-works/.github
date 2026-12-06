@@ -190,7 +190,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("package.json", PKG % ("1.2.3", "2.0.0"))
         self.commit("dep")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -200,7 +200,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write_versions("1.2.3", "1.0.0", "9.9.9")
         self.commit("lock dep")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -209,7 +209,7 @@ class ReleaseGateTest(unittest.TestCase):
     def test_version_other_than_release_fails(self):
         self.bump("1.2.4")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -220,7 +220,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("app.json", (APP % "1.2.3").replace("true", "1"))
         self.commit("tablet")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -234,7 +234,7 @@ class ReleaseGateTest(unittest.TestCase):
         )
         self.commit("retries")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -244,7 +244,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("src.js", "two\n")
         self.commit("code")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -255,7 +255,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.git("mv", "critical.js", ".changeset/x.md")
         self.commit("hide")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -280,7 +280,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("openwiki.js", "code\n")
         self.commit("code")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
 
     def test_not_on_main_fails(self):
         self.git("checkout", "-q", "-b", "side")
@@ -301,7 +301,7 @@ class ReleaseGateTest(unittest.TestCase):
     def test_no_develop_deploy_fails(self):
         self.runs.clear()
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"no develop deploy before {self.sha()[:7]}: press the release button first",
             err,
@@ -312,7 +312,7 @@ class ReleaseGateTest(unittest.TestCase):
             self.write("src.js", f"n{i}\n")
             self.commit(f"c{i}")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("no develop deploy before", err)
 
     def test_newest_develop_deploy_is_used(self):
@@ -326,7 +326,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("src.js", "three\n")
         self.commit("more code")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {second[:7]}: press the release button first",
             err,
@@ -336,7 +336,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.write("src.js", "two\n")
         self.commit("code")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"code differs from the last develop deploy {self.dev_sha[:7]}: press the release button first",
             err,
@@ -353,7 +353,7 @@ class ReleaseGateTest(unittest.TestCase):
     def test_missing_e2e_on_tested_commit_fails(self):
         self.bump()
         code, err = self.run_gate(require_e2e=True)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"{self.dev_sha[:7]} has no green develop e2e: press the release button first",
             err,
@@ -368,7 +368,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(f"no develop deploy before {self.sha()[:7]}", err)
 
     def test_e2e_only_on_other_commit_fails(self):
@@ -378,12 +378,12 @@ class ReleaseGateTest(unittest.TestCase):
         self.deploy(second)
         self.e2e(sha=self.dev_sha)
         code, err = self.run_gate(require_e2e=True)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(f"{second[:7]} has no green develop e2e", err)
 
     def assert_no_develop_deploy(self):
         code, err = self.run_gate()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("no develop deploy before", err)
 
     def test_e2e_job_on_tested_commit_passes(self):
@@ -396,7 +396,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.bump()
         self.e2e("failure")
         code, err = self.run_gate(require_e2e=True)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn(
             f"{self.dev_sha[:7]} has no green develop e2e: press the release button first",
             err,
@@ -562,7 +562,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.press([("plan", "success"), ("app+deployed", "success"), ("e2e / android", "success"),
                     ("e2e / ios", "failure")])
         code, err = self.run_gate(require_e2e=True)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("has no green develop e2e", err)
 
     def test_only_existing_workflow_files_are_queried(self):

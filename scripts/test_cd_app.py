@@ -1233,6 +1233,12 @@ class VersionFloorLivePathTest(unittest.TestCase):
         with self.assertRaisesRegex(cd_app.AppError, "rejected.*boom"):
             self.run_floor([1_004_000], answer={"errors": [{"message": "boom"}]})
 
+    def test_non_object_answer_is_an_app_error(self):
+        for answer in ([{"errors": []}], "ok", 7):
+            with self.subTest(answer=answer):
+                with self.assertRaisesRegex(cd_app.AppError, "not a JSON object"):
+                    self.run_floor([1_004_000], answer=answer)
+
     def test_http_error_is_an_app_error_without_the_token(self):
         err = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b""))
         with self.assertRaises(cd_app.AppError) as ctx:

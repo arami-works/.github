@@ -474,7 +474,9 @@ def version_floor(version: str) -> int:
     return int(m.group(1)) * 1_000_000 + int(m.group(2)) * 1_000
 
 
-def ensure_android_version_floor(cfg, eas, env: str, version: str, get_remote, set_remote):
+def ensure_android_version_floor(
+    cfg, eas, env: str, version: str, get_remote, set_remote
+):
     """Raise the remote Android versionCode counter to the version's floor. Returns the new
     value, or None when the counter was already at or above it. Never lowers the counter.
     The counter is re-read after the set: a set that did nothing must not let a build ship
@@ -594,6 +596,11 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
                     f"expo GraphQL call failed setting the android versionCode of {env} "
                     f"to {value}: {e!r}; run {by_hand}"
                 )
+            if not isinstance(answer, dict):
+                raise AppError(
+                    f"expo GraphQL answered {type(answer).__name__}, not a JSON object, "
+                    f"setting the versionCode of {env}; run {by_hand}"
+                )
             if answer.get("errors"):
                 raise AppError(
                     f"expo GraphQL rejected the versionCode set of {env}: "
@@ -678,7 +685,13 @@ def run_platforms(
                     mode = "build only"
                 if modes is not None:
                     modes[platform] = mode
-            if android_floor and not floor_done and platform == "android" and cfg.app and "android" in cfg.platforms:
+            if (
+                android_floor
+                and not floor_done
+                and platform == "android"
+                and cfg.app
+                and "android" in cfg.platforms
+            ):
                 floor_done = True
                 android_floor()
             urls: dict = {}
@@ -900,7 +913,11 @@ def main(argv: list) -> int:
         dry_runner if args.dry_run else real_runner,
         lambda line: print(line, flush=True),
         modes,
-        android_floor=make_android_floor(cfg, eas, args.dry_run) if _bool(args.android_version_floor) else None,
+        android_floor=(
+            make_android_floor(cfg, eas, args.dry_run)
+            if _bool(args.android_version_floor)
+            else None
+        ),
     )
     gh_output = os.environ.get("GITHUB_OUTPUT")
     if gh_output:

@@ -275,7 +275,6 @@ def plan_platform(
     run_apk_name = ""
     release = cfg.app and platform in cfg.platforms
     want_e2e = cfg.e2e and platform in cfg.e2e_platforms
-    e2e_profile = resolve_profile(eas, f"e2e-{env}") if want_e2e else None
 
     if release:
         profile = resolve_profile(eas, env)
@@ -412,8 +411,16 @@ def plan_platform(
 
     if want_e2e:
         name = f"e2e-{env}"
-        path = f"{out}/e2e/app.{artifact_ext(e2e_profile, platform)}"
         url = e2e_build_url(builds, platform, hash_)
+        # e2e-<env> is read only when it is built: a run's own APK or a downloaded test
+        # build (an APK, or an iOS simulator tarball) needs no such profile.
+        if run_apk or url:
+            e2e_profile = None
+            ext = "apk" if platform == "android" else "tar.gz"
+        else:
+            e2e_profile = resolve_profile(eas, name)
+            ext = artifact_ext(e2e_profile, platform)
+        path = f"{out}/e2e/app.{ext}"
         if run_apk:
             steps.append(
                 Step(

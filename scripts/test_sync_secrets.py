@@ -95,8 +95,8 @@ class SyncSecretsTest(unittest.TestCase):
             [repos.clipsync]
             owner = "cheunjm"
             [[secret]]
-            name = "SLACK_BOT_TOKEN"
-            ref = "op://Openclaw/slack/token"
+            name = "CODECOV_TOKEN"
+            ref = "op://Openclaw/codecov/token"
             repos = ["starlog", "clipsync"]
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -104,8 +104,8 @@ class SyncSecretsTest(unittest.TestCase):
         self.assertEqual(
             gh_calls,
             [
-                "gh secret set SLACK_BOT_TOKEN --repo arami-works/starlog",
-                "gh secret set SLACK_BOT_TOKEN --repo cheunjm/clipsync",
+                "gh secret set CODECOV_TOKEN --repo arami-works/starlog",
+                "gh secret set CODECOV_TOKEN --repo cheunjm/clipsync",
             ],
         )
 

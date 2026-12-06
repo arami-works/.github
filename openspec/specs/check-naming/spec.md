@@ -13,10 +13,6 @@ Each job in a shared reusable workflow SHALL be named with a short lowercase act
 - **WHEN** a caller runs `changeset-check.yml` as job `changeset`
 - **THEN** the check is named `changeset / check`
 
-#### Scenario: Merge notification
-- **WHEN** a caller runs `notify-merge.yml` as job `notify`
-- **THEN** the check is named `notify / slack`, not `notify / notify`
-
 #### Scenario: Version bump
 - **WHEN** a caller runs `changeset-version.yml` as job `version`
 - **THEN** the check is named `version / bump`

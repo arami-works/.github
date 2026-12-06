@@ -14,7 +14,7 @@ Shared develop and production deploy (cd.yml) called from a repo's release butto
 - **THEN** no target deploys
 
 ### Requirement: Fixed target order
-Targets SHALL run in the order `plan` → `backend` → `app` and `web` → `e2e` and `storybook`, with `notify` last; a failed `backend` SHALL skip `app`, `web` and `e2e`, and a `storybook` failure SHALL block nothing.
+Targets SHALL run in the order `plan` → `backend` → `app` and `web` → `e2e` and `storybook`; a failed `backend` SHALL skip `app`, `web` and `e2e`, and a `storybook` failure SHALL block nothing.
 
 #### Scenario: Backend failure
 - **WHEN** `backend` fails

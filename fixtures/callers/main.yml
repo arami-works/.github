@@ -1,8 +1,7 @@
 # Main: every default-branch automation in one workflow (INF-1983, INF-2151), modelled on
-# starlog. Copy to .github/workflows/main.yml and set the Slack channel.
+# starlog. Copy to .github/workflows/main.yml.
 #
 #   version   Version PR, and the vX.Y.Z tag once it merges (Main / version / bump)
-#   notify    Slack merge message; skips wiki and Version merges (D6)
 #   wiki      OpenWiki, nightly; skipped when nothing new landed (D7)
 #
 # Run it by hand to redo the Version PR (`task: version`) or the wiki (`task: wiki`,
@@ -43,14 +42,6 @@ jobs:
     with:
       app-json: app.json # drop in a repo without an Expo app.json
       tag: true
-
-  notify:
-    if: github.event_name == 'push'
-    uses: arami-works/.github/.github/workflows/notify-merge.yml@v2
-    secrets: inherit
-    with:
-      slack_channel: C0AJD47H6R4 # #engineering-updates
-      repo_label: REPO
 
   wiki:
     if: github.event_name == 'schedule' || inputs.task == 'wiki'

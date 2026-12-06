@@ -60,4 +60,3 @@ jobs:
       e2e: ${{ inputs.e2e }}
       # platforms: android,ios # the default
       # firebase_groups: testers
-      # slack_channel: C0123456789

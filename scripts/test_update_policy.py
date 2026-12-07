@@ -363,6 +363,33 @@ class RemoteConfigPutTests(unittest.TestCase):
             up.parse_json("<html>", "GET remote config")
         self.assertIn("GET remote config", str(ctx.exception))
 
+    def test_a_non_json_200_put_reply_still_counts_as_written(self):
+        resp = mock.MagicMock(
+            __enter__=lambda s: s,
+            __exit__=lambda *a: False,
+            status=200,
+            headers={},
+            read=lambda: b"<html>ok</html>",
+        )
+        _, put = up.make_remote_config("123", "tok")
+        with mock.patch.object(
+            up.urllib.request, "urlopen", lambda r, timeout=None: resp
+        ):
+            self.assertIsNone(put({"parameters": {}}, '"abc"'))
+        f = Fakes()
+        deps = f.deps()
+        deps.put = lambda tpl, etag: None
+        up.run(cfg(), deps)
+        text = "\n".join(f.summary)
+        self.assertIn("unknown (reply was not JSON)", text)
+        self.assertIn("Warning", text)
+
+    def test_json_that_is_not_an_object_is_a_policy_error(self):
+        for body in ("[]", '"x"', "3"):
+            with self.subTest(body=body), self.assertRaises(up.PolicyError) as ctx:
+                up.parse_json(body, "Play edits.tracks.get")
+            self.assertIn("Play edits.tracks.get", str(ctx.exception))
+
     def test_token_endpoint_error_names_the_key(self):
         err = up.api_error("token request", 401, "invalid_grant")
         self.assertIn("key", str(err))

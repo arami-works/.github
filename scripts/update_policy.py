@@ -84,7 +84,7 @@ class Config:
 @dataclass
 class Deps:
     fetch: Callable  # () -> (template, etag)
-    put: Callable  # (template, etag) -> the template as stored (with its new version)
+    put: Callable  # (template, etag) -> the stored template, or None when the reply was unreadable
     play_track: (
         Callable | None
     )  # () -> the production track; None without a Play credential
@@ -198,12 +198,18 @@ def apply_policy(template: dict, parameter: str, version: str, audience: str) ->
 
 
 def parse_json(body: str, what: str):
+    """The JSON object in a reply body; anything else is a PolicyError naming the call."""
     try:
-        return json.loads(body)
+        value = json.loads(body)
     except ValueError:
         raise PolicyError(
             f"{what}: HTTP 200 but the answer is not JSON: {body.strip()[:200]!r}"
         ) from None
+    if not isinstance(value, dict):
+        raise PolicyError(
+            f"{what}: HTTP 200 but the answer is {type(value).__name__}, not a JSON object"
+        )
+    return value
 
 
 def api_error(what: str, code: int, body: str) -> PolicyError:
@@ -278,7 +284,11 @@ def run(cfg: Config, deps: Deps) -> None:
         say(f"- Plan: {change}; dry run, nothing written")
         return
     stored = deps.put(new_template, etag)
-    number = (stored.get("version") or {}).get("versionNumber", "unknown")
+    if stored is None:
+        say("- Warning: the write succeeded but the reply was not JSON")
+        number = "unknown (reply was not JSON)"
+    else:
+        number = (stored.get("version") or {}).get("versionNumber", "unknown")
     say(f"- Changed: {change}")
     say(f"- Remote Config template version: {number}")
 
@@ -399,7 +409,11 @@ def make_remote_config(project: str, token: str) -> tuple:
             what="PUT remote config",
             headers={"If-Match": etag, "Content-Type": "application/json; UTF8"},
         )
-        return parse_json(body, "PUT remote config") if body.strip() else template
+        # The write is done once the PUT answers 200; an unreadable reply must not fail it.
+        try:
+            return parse_json(body, "PUT remote config")
+        except PolicyError:
+            return None
 
     return fetch, put
 

@@ -572,6 +572,11 @@ jobs:
             echo "FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT=60"
             echo "FASTLANE_XCODEBUILD_SETTINGS_RETRIES=3"
           } >> "$GITHUB_ENV"
+          # One npm cache per runner (INF-2190): jobs on one runner never overlap, but the
+          # Studio's runners do, and a shared ~/.npm/_npx kept ending up with truncated files.
+          npm_cache="$HOME/Library/Caches/npm-runners/$RUNNER_NAME"
+          mkdir -p "$npm_cache"
+          echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v7
         with:

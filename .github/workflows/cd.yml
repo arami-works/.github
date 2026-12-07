@@ -749,8 +749,12 @@ jobs:
           rm -rf "$RUNNER_TEMP/cd-creds"
           if [ -n "${CD_PLAY_KEY_LINK:-}" ]; then rm -f "$CD_PLAY_KEY_LINK"; fi
 
+      # The Studio network sometimes times out an upload (INF-2284): one retry after 30 s,
+      # so a blip does not fail a finished build and force a ~40 min rebuild.
       - name: Upload Android test build
+        id: e2e_upload_android
         if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'android')
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: e2e-app-android
@@ -758,8 +762,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Wait before retrying the Android test build upload
+        if: steps.e2e_upload_android.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry Android test build upload
+        if: steps.e2e_upload_android.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-app-android
+          path: ${{ runner.temp }}/cd-out/android/e2e/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
       - name: Upload iOS test build
+        id: e2e_upload_ios
         if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'ios')
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: e2e-app-ios
@@ -767,8 +787,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Wait before retrying the iOS test build upload
+        if: steps.e2e_upload_ios.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry iOS test build upload
+        if: steps.e2e_upload_ios.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-app-ios
+          path: ${{ runner.temp }}/cd-out/ios/e2e/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      # Bookkeeping only: the builds already reached testers, so a failed upload must not
+      # block the Deployed step below (INF-2284).
       - name: Upload builds
         if: always() && inputs.app && !inputs.dry_run
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: cd-app-${{ needs.plan.outputs.environment }}

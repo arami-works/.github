@@ -1,0 +1,50 @@
+# Update policy: the "Update policy" button (INF-2085 D50, D53), modelled on starlog. Copy to
+# .github/workflows/update-policy.yml and fill in the three `with:` values for the app. It sets
+# the Remote Config string the app reads for a forced update (`force`: min_version) or a soft
+# update (`suggest`: recommended_version). Press it with `testers` first, check the build on a
+# tester device, then press it again with `everyone`: that audience fails unless the version is
+# live on Google Play production and in the App Store. Version 0.0 turns the policy off.
+name: Update policy
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "force: min_version (forced update). suggest: recommended_version (soft update)"
+        type: choice
+        options: [force, suggest]
+        default: suggest
+      version:
+        description: "major.minor, for example 2.1. 0.0 turns the policy off"
+        type: string
+        required: true
+      audience:
+        description: "testers: only the testers condition, no store checks. everyone: the default value, after store checks"
+        type: choice
+        options: [testers, everyone]
+        default: testers
+      app_store_country:
+        description: "Storefront country for the App Store lookup"
+        type: string
+        default: "us"
+      environment:
+        description: "GitHub Environment that holds the service-account secrets"
+        type: string
+        default: "master"
+
+permissions:
+  contents: read
+
+jobs:
+  update-policy:
+    uses: arami-works/.github/.github/workflows/update-policy.yml@v2
+    secrets: inherit
+    with:
+      mode: ${{ inputs.mode }}
+      version: ${{ inputs.version }}
+      audience: ${{ inputs.audience }}
+      app_store_country: ${{ inputs.app_store_country }}
+      environment: ${{ inputs.environment }}
+      firebase_project: "135970196470"
+      bundle_id: so.arami.starlog.app
+      android_package: so.arami.starlog.app

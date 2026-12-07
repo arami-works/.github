@@ -412,6 +412,40 @@ class RemoteConfigPutTests(unittest.TestCase):
         self.assertEqual(etag, '"e9"')
         self.assertEqual(template, {"parameters": {"a": {}}})
 
+    def test_corrupt_gzip_or_bad_utf8_never_fails_a_200_put(self):
+        bodies = [b"\x1f\x8b\x08\x00" + b"corrupt-body", b"\xff\xfe"]
+        for body in bodies:
+            resp = mock.MagicMock(
+                __enter__=lambda s: s,
+                __exit__=lambda *a: False,
+                status=200,
+                headers={"Content-Encoding": "gzip"},
+                read=lambda b=body: b,
+            )
+            _, put = up.make_remote_config("123", "tok")
+            with (
+                self.subTest(body=body),
+                mock.patch.object(
+                    up.urllib.request, "urlopen", lambda r, timeout=None: resp
+                ),
+            ):
+                self.assertIsNone(put({"parameters": {}}, '"abc"'))
+
+    def test_invalid_utf8_on_a_get_is_a_policy_error(self):
+        resp = mock.MagicMock(
+            __enter__=lambda s: s,
+            __exit__=lambda *a: False,
+            status=200,
+            headers={"ETag": '"e"'},
+            read=lambda: b"\xff\xfe",
+        )
+        fetch, _ = up.make_remote_config("123", "tok")
+        with mock.patch.object(
+            up.urllib.request, "urlopen", lambda r, timeout=None: resp
+        ):
+            with self.assertRaises(up.PolicyError):
+                fetch()
+
     def test_token_endpoint_error_names_the_key(self):
         err = up.api_error("token request", 401, "invalid_grant")
         self.assertIn("key", str(err))

@@ -50,6 +50,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import dataclass
 from typing import Callable
 
@@ -376,6 +377,7 @@ def http(
     data: bytes | None = None,
     headers: dict | None = None,
     what: str = "request",
+    lenient: bool = False,
 ) -> tuple:
     """(status, response headers, body text). An HTTP or network error becomes a PolicyError."""
     h = dict(headers or {})
@@ -388,9 +390,13 @@ def http(
             if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
                 try:
                     raw = gzip.decompress(raw)
-                except (OSError, EOFError):
+                except (OSError, EOFError, zlib.error):
                     pass  # unreadable body: the caller's JSON parse reports it
-            return resp.status, resp.headers, raw.decode(errors="replace")
+            return (
+                resp.status,
+                resp.headers,
+                raw.decode(errors="replace" if lenient else "strict"),
+            )
     except urllib.error.HTTPError as e:
         raise api_error(what, e.code, e.read().decode(errors="replace")) from None
     except (OSError, ValueError) as e:
@@ -421,6 +427,7 @@ def make_remote_config(project: str, token: str) -> tuple:
             token,
             data=json.dumps(template).encode(),
             what="PUT remote config",
+            lenient=True,  # the write is done at 200: an unreadable reply must not fail it
             headers={
                 **GZIP,
                 "If-Match": etag,

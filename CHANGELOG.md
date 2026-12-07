@@ -1,5 +1,11 @@
 # .github
 
+## 2.4.1
+
+### Patch Changes
+
+- [#255](https://github.com/arami-works/.github/pull/255) [`e7582cf`](https://github.com/arami-works/.github/commit/e7582cfca145f2b9fcfc608c2f4750b93f259295) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: retry the e2e test build upload once, and let a failed build-archive upload no longer fail the app job.
+
 ## 2.4.0
 
 ### Minor Changes

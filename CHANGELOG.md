@@ -1,5 +1,11 @@
 # .github
 
+## 2.4.2
+
+### Patch Changes
+
+- [#258](https://github.com/arami-works/.github/pull/258) [`97b20e6`](https://github.com/arami-works/.github/commit/97b20e6d3c18e927969bfff672e43dd1da87da88) Thanks [@cheunjm](https://github.com/cheunjm)! - Studio jobs in cd.yml and e2e-maestro.yml use an npm cache per runner, so concurrent jobs cannot corrupt a shared ~/.npm.
+
 ## 2.4.1
 
 ### Patch Changes

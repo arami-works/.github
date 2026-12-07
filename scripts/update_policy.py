@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import base64
 import copy
+import gzip
 import json
 import os
 import re
@@ -383,18 +384,31 @@ def http(
     req = urllib.request.Request(url, data=data, headers=h, method=method)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            return resp.status, resp.headers, resp.read().decode()
+            raw = resp.read()
+            if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                try:
+                    raw = gzip.decompress(raw)
+                except (OSError, EOFError):
+                    pass  # unreadable body: the caller's JSON parse reports it
+            return resp.status, resp.headers, raw.decode(errors="replace")
     except urllib.error.HTTPError as e:
         raise api_error(what, e.code, e.read().decode(errors="replace")) from None
     except (OSError, ValueError) as e:
         raise PolicyError(f"{what}: {type(e).__name__}: {e}") from None
 
 
+# Remote Config returns its ETag header only when the request sends Accept-Encoding: gzip
+# (documented in https://firebase.google.com/docs/remote-config/automate-rc), so every call does.
+GZIP = {"Accept-Encoding": "gzip"}
+
+
 def make_remote_config(project: str, token: str) -> tuple:
     url = REMOTE_CONFIG_URL.format(project=urllib.parse.quote(project))
 
     def fetch():
-        _, headers, body = http("GET", url, token, what="GET remote config")
+        _, headers, body = http(
+            "GET", url, token, what="GET remote config", headers=GZIP
+        )
         etag = headers.get("ETag")
         if not etag:
             raise PolicyError("GET remote config: no ETag in the answer")
@@ -407,7 +421,11 @@ def make_remote_config(project: str, token: str) -> tuple:
             token,
             data=json.dumps(template).encode(),
             what="PUT remote config",
-            headers={"If-Match": etag, "Content-Type": "application/json; UTF8"},
+            headers={
+                **GZIP,
+                "If-Match": etag,
+                "Content-Type": "application/json; UTF8",
+            },
         )
         # The write is done once the PUT answers 200; an unreadable reply must not fail it.
         try:

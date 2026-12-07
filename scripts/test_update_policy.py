@@ -1,6 +1,7 @@
 """Tests for update_policy. Run: python3 -m unittest scripts/test_update_policy.py"""
 
 import copy
+import gzip
 import io
 import sys
 import urllib.error
@@ -389,6 +390,27 @@ class RemoteConfigPutTests(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(up.PolicyError) as ctx:
                 up.parse_json(body, "Play edits.tracks.get")
             self.assertIn("Play edits.tracks.get", str(ctx.exception))
+
+    def test_get_sends_accept_encoding_gzip_and_gunzips_the_body(self):
+        seen = []
+        body = gzip.compress(b'{"parameters": {"a": {}}}')
+
+        def fake(req, timeout=None):
+            seen.append(req)
+            return mock.MagicMock(
+                __enter__=lambda s: s,
+                __exit__=lambda *a: False,
+                status=200,
+                headers={"ETag": '"e9"', "Content-Encoding": "gzip"},
+                read=lambda: body,
+            )
+
+        fetch, _ = up.make_remote_config("123", "tok")
+        with mock.patch.object(up.urllib.request, "urlopen", fake):
+            template, etag = fetch()
+        self.assertEqual(seen[0].get_header("Accept-encoding"), "gzip")
+        self.assertEqual(etag, '"e9"')
+        self.assertEqual(template, {"parameters": {"a": {}}})
 
     def test_token_endpoint_error_names_the_key(self):
         err = up.api_error("token request", 401, "invalid_grant")

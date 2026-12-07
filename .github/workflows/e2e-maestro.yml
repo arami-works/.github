@@ -192,6 +192,11 @@ jobs:
           if [ -x /usr/local/bin/docker ]; then ln -sf /usr/local/bin/docker "$shim/docker"; fi
           echo "$shim" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+          # One npm cache per runner (INF-2190): jobs on one runner never overlap, but the
+          # Studio's runners do, and a shared ~/.npm/_npx kept ending up with truncated files.
+          npm_cache="$HOME/Library/Caches/npm-runners/$RUNNER_NAME"
+          mkdir -p "$npm_cache"
+          echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
           export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
           mkdir -p "$DOCKER_CONFIG"
           printf '{}\n' > "$DOCKER_CONFIG/config.json"
@@ -703,6 +708,11 @@ jobs:
           if [ -x /usr/local/bin/docker ]; then ln -sf /usr/local/bin/docker "$shim/docker"; fi
           echo "$shim" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+          # One npm cache per runner (INF-2190): jobs on one runner never overlap, but the
+          # Studio's runners do, and a shared ~/.npm/_npx kept ending up with truncated files.
+          npm_cache="$HOME/Library/Caches/npm-runners/$RUNNER_NAME"
+          mkdir -p "$npm_cache"
+          echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
           # Maestro lists <ANDROID_USER_HOME>/avd at startup even for iOS. Point
           # it at an empty dir so the job never reads the host's ~/.android
           # (which may live on a volume a background runner cannot read).

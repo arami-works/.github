@@ -1,5 +1,11 @@
 # .github
 
+## 2.4.0
+
+### Minor Changes
+
+- [#253](https://github.com/arami-works/.github/pull/253) [`bc63194`](https://github.com/arami-works/.github/commit/bc63194a5f0f4f1957a22a09ca3ea9f5075a8bd5) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: new `android_version_floor` input raises the remote Android versionCode counter to `major*1000000 + minor*1000` before the first Android build.
+
 ## 2.3.2
 
 ### Patch Changes

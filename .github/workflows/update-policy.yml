@@ -1,0 +1,124 @@
+name: Update policy
+
+# The "Update policy" button (INF-2085 D50, D51, D53, D56, D57): sets the Firebase Remote
+# Config string an app reads for a forced update (`force` -> min_version) or a soft update
+# (`suggest` -> recommended_version). The only sanctioned way to set them. Audience
+# `everyone` writes the default value, after checking the version is live on Google Play
+# production (completed or staged rollout) and in Apple's lookup; `testers` writes only the
+# `testers` conditional value and skips both checks; `0.0` turns the policy off and skips
+# them too. Fails without writing when a check fails or the template changed meanwhile.
+# The result goes to the job summary. Logic and credential handling: scripts/update_policy.py.
+#
+# GitHub Environment `environment` (default master) holds the secrets
+# FIREBASE_SERVICE_ACCOUNT_JSON and PLAY_SERVICE_ACCOUNT_JSON (Play only for `everyone`).
+# No `permissions:` here; callers grant contents: read.
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "force writes min_version; suggest writes recommended_version"
+        type: string
+        required: true
+      version:
+        description: "major.minor, for example 2.1. 0.0 turns the policy off"
+        type: string
+        required: true
+      audience:
+        description: "everyone writes the default value; testers writes only the testers conditional value"
+        type: string
+        default: "everyone"
+      firebase_project:
+        description: "Firebase project number (or ID) whose Remote Config is written"
+        type: string
+        required: true
+      bundle_id:
+        description: "iOS bundle ID, looked up in the App Store"
+        type: string
+        required: true
+      android_package:
+        description: "Android package name, checked on the Play production track"
+        type: string
+        required: true
+      app_store_country:
+        description: "Storefront country code for the App Store lookup"
+        type: string
+        default: "us"
+      environment:
+        description: "GitHub Environment the job runs in; it holds both service-account secrets"
+        type: string
+        default: "master"
+      runner:
+        description: "Runner label (runs-on)"
+        type: string
+        default: "ubuntu-latest"
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/update_policy.py from. The self-test passes the PR head"
+        type: string
+        default: "v2"
+      dry_run:
+        description: "Read the template, run the checks and print the plan; write nothing"
+        type: boolean
+        default: false
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT_JSON:
+        required: false
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+
+jobs:
+  update:
+    name: update
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the script
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/arami-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "UPDATE_POLICY=$dir/scripts/update_policy.py" >> "$GITHUB_ENV"
+
+      # Secrets go to mode-600 files; the script reads the paths from the environment.
+      - name: Write the service accounts
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON is not set in the ${{ inputs.environment }} environment"
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          echo "FIREBASE_SA_FILE=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+            echo "PLAY_SA_FILE=$RUNNER_TEMP/play-sa.json" >> "$GITHUB_ENV"
+          fi
+
+      - name: Update policy
+        env:
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          AUDIENCE: ${{ inputs.audience }}
+          FIREBASE_PROJECT: ${{ inputs.firebase_project }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          ANDROID_PACKAGE: ${{ inputs.android_package }}
+          COUNTRY: ${{ inputs.app_store_country }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--mode "$MODE" --version "$VERSION" --audience "$AUDIENCE"
+            --firebase-project "$FIREBASE_PROJECT" --bundle-id "$BUNDLE_ID"
+            --android-package "$ANDROID_PACKAGE" --app-store-country "$COUNTRY")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python3 "$UPDATE_POLICY" "${args[@]}"
+
+      - name: Remove the service accounts
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json" "$RUNNER_TEMP/play-sa.json"

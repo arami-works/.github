@@ -27,7 +27,7 @@ on:
       audience:
         description: "everyone writes the default value; testers writes only the testers conditional value"
         type: string
-        default: "everyone"
+        required: true
       firebase_project:
         description: "Firebase project number (or ID) whose Remote Config is written"
         type: string
@@ -87,12 +87,13 @@ jobs:
       # Secrets go to mode-600 files; the script reads the paths from the environment.
       - name: Write the service accounts
         env:
+          ENVIRONMENT: ${{ inputs.environment }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           umask 077
           if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON is not set in the ${{ inputs.environment }} environment"
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON is not set in the $ENVIRONMENT environment"
             exit 1
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"

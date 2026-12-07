@@ -197,11 +197,24 @@ def apply_policy(template: dict, parameter: str, version: str, audience: str) ->
     return out
 
 
+def parse_json(body: str, what: str):
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise PolicyError(
+            f"{what}: HTTP 200 but the answer is not JSON: {body.strip()[:200]!r}"
+        ) from None
+
+
 def api_error(what: str, code: int, body: str) -> PolicyError:
     body = (body or "").strip()[:500]
     if code == 412:
         return PolicyError(
             f"{what}: HTTP 412, Remote Config changed since it was read; nothing was written. Run again"
+        )
+    if what == "token request":
+        return PolicyError(
+            f"{what}: HTTP {code}, the service-account key is bad or revoked: {body}"
         )
     if code in (401, 403):
         return PolicyError(
@@ -375,7 +388,7 @@ def make_remote_config(project: str, token: str) -> tuple:
         etag = headers.get("ETag")
         if not etag:
             raise PolicyError("GET remote config: no ETag in the answer")
-        return json.loads(body), etag
+        return parse_json(body, "GET remote config"), etag
 
     def put(template, etag):
         _, _, body = http(
@@ -386,7 +399,7 @@ def make_remote_config(project: str, token: str) -> tuple:
             what="PUT remote config",
             headers={"If-Match": etag, "Content-Type": "application/json; UTF8"},
         )
-        return json.loads(body) if body.strip() else template
+        return parse_json(body, "PUT remote config") if body.strip() else template
 
     return fetch, put
 
@@ -404,7 +417,9 @@ def make_play_track(package: str, token: str) -> Callable:
             what="Play edits.insert",
             headers={"Content-Type": "application/json"},
         )
-        edit_id = json.loads(body)["id"]
+        edit_id = parse_json(body, "Play edits.insert").get("id")
+        if not edit_id:
+            raise PolicyError("Play edits.insert: no edit id in the answer")
         try:
             _, _, track = http(
                 "GET",
@@ -412,7 +427,7 @@ def make_play_track(package: str, token: str) -> Callable:
                 token,
                 what="Play edits.tracks.get",
             )
-            return json.loads(track)
+            return parse_json(track, "Play edits.tracks.get")
         finally:
             try:
                 http("DELETE", f"{base}/{edit_id}", token, what="Play edits.delete")
@@ -433,7 +448,7 @@ def make_apple_lookup(bundle_id: str, country: str) -> Callable:
             what="App Store lookup",
             headers={"Cache-Control": "no-store"},
         )
-        return json.loads(body)
+        return parse_json(body, "App Store lookup")
 
     return lookup
 
@@ -477,7 +492,11 @@ def main(argv: list) -> int:
             if not args.bundle_id:
                 raise PolicyError("bundle_id is required to check the App Store")
             play = load_service_account("PLAY_SA_FILE", "PLAY_SA_JSON")
-            if play and args.android_package:
+            if play and not args.android_package:
+                raise PolicyError(
+                    "android_package is missing: cannot check the Play production track"
+                )
+            if play:
                 play_track = make_play_track(
                     args.android_package, access_token(play, SCOPE_PLAY)
                 )

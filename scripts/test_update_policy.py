@@ -1,8 +1,11 @@
 """Tests for update_policy. Run: python3 -m unittest scripts/test_update_policy.py"""
 
 import copy
+import io
 import sys
+import urllib.error
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -321,6 +324,49 @@ class ErrorMappingTests(unittest.TestCase):
     def test_http_403_names_the_role(self):
         err = up.api_error("GET remote config", 403, "denied")
         self.assertIn("403", str(err))
+
+
+class RemoteConfigPutTests(unittest.TestCase):
+    def test_put_sends_if_match_with_the_etag(self):
+        seen = []
+
+        def fake(req, timeout=None):
+            seen.append(req)
+            return mock.MagicMock(
+                __enter__=lambda s: s,
+                __exit__=lambda *a: False,
+                status=200,
+                headers={},
+                read=lambda: b'{"version": {"versionNumber": "9"}}',
+            )
+
+        _, put = up.make_remote_config("123", "tok")
+        with mock.patch.object(up.urllib.request, "urlopen", fake):
+            put({"parameters": {}}, '"abc"')
+        self.assertEqual(seen[0].get_method(), "PUT")
+        self.assertEqual(seen[0].get_header("If-match"), '"abc"')
+
+    def test_412_maps_to_nothing_was_written(self):
+        def fake(req, timeout=None):
+            raise urllib.error.HTTPError(
+                req.full_url, 412, "Precondition Failed", {}, io.BytesIO(b"stale")
+            )
+
+        _, put = up.make_remote_config("123", "tok")
+        with mock.patch.object(up.urllib.request, "urlopen", fake):
+            with self.assertRaises(up.PolicyError) as ctx:
+                put({"parameters": {}}, '"abc"')
+        self.assertIn("nothing was written", str(ctx.exception))
+
+    def test_non_json_reply_is_a_policy_error(self):
+        with self.assertRaises(up.PolicyError) as ctx:
+            up.parse_json("<html>", "GET remote config")
+        self.assertIn("GET remote config", str(ctx.exception))
+
+    def test_token_endpoint_error_names_the_key(self):
+        err = up.api_error("token request", 401, "invalid_grant")
+        self.assertIn("key", str(err))
+        self.assertNotIn("lacks the role", str(err))
 
 
 if __name__ == "__main__":

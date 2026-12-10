@@ -1,5 +1,11 @@
 # .github
 
+## 2.5.1
+
+### Patch Changes
+
+- [#263](https://github.com/arami-works/.github/pull/263) [`a268b63`](https://github.com/arami-works/.github/commit/a268b63f11a965adf2f8b3574a2d30d2458f88bb) Thanks [@cheunjm](https://github.com/cheunjm)! - Retry a failed iOS e2e suite once on a fresh simulator, since the iOS 26.4 simulator sometimes kills the app at launch.
+
 ## 2.5.0
 
 ### Minor Changes

@@ -20,6 +20,13 @@ Each job SHALL boot its device (Android emulator, iOS simulator, headless Chrome
 - **WHEN** `test-command` is empty
 - **THEN** the job runs `maestro test <flows-path>` against `E2E_DEVICE` with a JUnit report at `<artifact-path>/report.xml`
 
+### Requirement: iOS suite retry on a fresh simulator
+When the iOS suite fails, the job SHALL delete its simulator, boot a new one of the same device type and runtime, reinstall the app in installed-app mode, and run the suite once more; the job fails only if that second run fails (INF-2213: the iOS 26.4 simulator sometimes kills the app and the XCTest driver at launch).
+
+#### Scenario: First attempt fails, retry passes
+- **WHEN** the first iOS suite run exits non-zero and the second passes
+- **THEN** the job succeeds with a `retrying once on a fresh simulator` warning, the first run's output sits under `<artifact-path>/attempt-1/`, and `E2E_DEVICE` names the new simulator, which the last step deletes
+
 ### Requirement: Pinned tooling
 The workflow SHALL install Maestro at `maestro-version` (default `2.12.1`) rather than the latest release.
 

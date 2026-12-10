@@ -1,0 +1,7 @@
+#!/bin/sh
+# Managed by arami-works/.github templates/hooks (INF-2373); hooks-sync.yml overwrites it.
+# Husky's core.hooksPath bypasses the global ~/.git-hooks, so hand off to it when present.
+if [ -x "$HOME/.git-hooks/pre-push" ]; then
+  exec "$HOME/.git-hooks/pre-push" "$@"
+fi
+exit 0

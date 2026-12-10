@@ -1,0 +1,109 @@
+#!/bin/sh
+# Managed by arami-works/.github templates/hooks (INF-2373); hooks-sync.yml overwrites it.
+# Runs through the global ~/.git-hooks/_chain. Checks staged files only, silent on success:
+#   *.py   ruff format + ruff check
+#   shell  shellcheck -S warning (*.sh, *.bash, or an extensionless sh/bash/dash/ksh
+#          shebang; zsh and fish are skipped, shellcheck does not support them)
+# Ratchet: a file may not get worse than it is on HEAD. A new file, or one clean on HEAD,
+# must stay clean and is fixed and re-staged. A file that already had issues on HEAD is
+# never rewritten and blocks only when the commit adds issues, so old errors that CI may
+# not even check never block an unrelated commit.
+# A partially staged file is checked as staged and never rewritten.
+
+status=0
+warned_ruff=""
+warned_shellcheck=""
+g() { git -c core.quotePath=false "$@"; }
+
+have() {
+  if command -v "$1" >/dev/null 2>&1; then
+    return 0
+  fi
+  case "$1" in
+    ruff) [ -n "$warned_ruff" ] || echo "pre-commit: ruff not installed, Python not checked" >&2; warned_ruff=1 ;;
+    shellcheck) [ -n "$warned_shellcheck" ] || echo "pre-commit: shellcheck not installed, shell not checked" >&2; warned_shellcheck=1 ;;
+  esac
+  return 1
+}
+
+is_shell() {
+  case "${1##*/}" in
+    *.sh | *.bash) return 0 ;;
+    *.*) return 1 ;;
+  esac
+  first=$(g show ":$1" 2>/dev/null | head -n 1)
+  case "$first" in
+    '#!'*zsh* | '#!'*fish*) return 1 ;;
+    '#!'*sh*) return 0 ;;
+  esac
+  return 1
+}
+
+partial=$(git diff --name-only -z | tr '\0' '\n')
+is_partial() { printf '%s\n' "$partial" | grep -Fqx -- "$1"; }
+in_head() { git cat-file -e "HEAD:$1" 2>/dev/null; }
+
+# Issue counts for a blob on stdin.
+ruff_issues() { ruff check --quiet --no-fix --output-format=concise --stdin-filename "$1" - 2>/dev/null | grep -c ':[0-9]*:[0-9]*: '; }
+sc_issues() { shellcheck -S warning --format=gcc - 2>/dev/null | grep -c ':[0-9]*:[0-9]*: '; }
+
+check_python() {
+  have ruff || return 0
+  f=$1
+  base_issues=0
+  base_formatted=yes
+  if in_head "$f"; then
+    base_issues=$(git show "HEAD:$f" | ruff_issues "$f")
+    git show "HEAD:$f" | ruff format --quiet --check --stdin-filename "$f" - >/dev/null 2>&1 || base_formatted=no
+  fi
+
+  if ! is_partial "$f"; then
+    [ "$base_formatted" = yes ] && ruff format --quiet -- "$f" >/dev/null 2>&1
+    [ "$base_issues" -eq 0 ] && ruff check --quiet --fix --exit-zero -- "$f" >/dev/null 2>&1
+    g add -- "$f"
+  fi
+
+  if [ "$base_formatted" = yes ] &&
+    ! g show ":$f" | ruff format --quiet --check --stdin-filename "$f" - >/dev/null 2>&1; then
+    echo "$f: not formatted, and it is partially staged; run ruff format and stage it" >&2
+    status=1
+  fi
+  now=$(g show ":$f" | ruff_issues "$f")
+  if [ "$now" -gt "$base_issues" ]; then
+    [ "$base_issues" -gt 0 ] && echo "$f: $now ruff issues, $base_issues on HEAD; fix the new ones:" >&2
+    g show ":$f" | ruff check --quiet --no-fix --stdin-filename "$f" -
+    status=1
+  fi
+}
+
+check_shell() {
+  have shellcheck || return 0
+  f=$1
+  base=0
+  in_head "$f" && base=$(git show "HEAD:$f" | sc_issues)
+  now=$(g show ":$f" | sc_issues)
+  if [ "$now" -gt "$base" ]; then
+    [ "$base" -gt 0 ] && echo "$f: $now shellcheck warnings, $base on HEAD; fix the new ones:" >&2
+    # The name reaches awk as data (ENVIRON), never as program text.
+    g show ":$f" | shellcheck -S warning - |
+      F="$f" awk 'index($0, "In - ") == 1 { $0 = "In " ENVIRON["F"] " " substr($0, 6) } { print }'
+    status=1
+  fi
+}
+
+# -z: git would otherwise quote names with special characters.
+files=$(git diff --cached --name-only -z --diff-filter=ACMR | tr '\0' '\n')
+[ -n "$files" ] || exit 0
+
+# Newline-separated; a file name containing a newline is not supported.
+tmp=$(mktemp)
+printf '%s\n' "$files" >"$tmp"
+while IFS= read -r f; do
+  case "$f" in
+    *.py) check_python "$f" ;;
+    *) if is_shell "$f"; then check_shell "$f"; fi ;;
+  esac
+done <"$tmp"
+rm -f "$tmp"
+
+exit "$status"

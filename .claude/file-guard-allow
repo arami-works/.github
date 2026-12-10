@@ -1,0 +1,2 @@
+# 1Password field names in op:// references (secrets.manifest.toml), not files (INF-2203)
+project_ref

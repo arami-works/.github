@@ -121,6 +121,67 @@ class PythonHookTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("SC2034", r.stdout + r.stderr)
 
+    def commit_base(self, name: str, text: str) -> None:
+        self.repo.write(name, text)
+        self.repo.stage(name)
+        git(self.repo.path, "commit", "-qm", "base")
+
+    @unittest.skipUnless(HAS_RUFF, "ruff not installed")
+    def test_legacy_errors_do_not_block(self) -> None:
+        # Review finding 1: errors already on HEAD that the commit did not add.
+        legacy = "import os\nprint(y)\nx=1\n"
+        self.commit_base("old.py", legacy)
+        self.repo.write("old.py", legacy + "z = 2\n")
+        self.repo.stage("old.py")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout + r.stderr, "")
+        # Never reformat or auto-fix a file that was not clean on HEAD.
+        self.assertEqual(self.repo.index("old.py"), legacy + "z = 2\n")
+
+    @unittest.skipUnless(HAS_RUFF, "ruff not installed")
+    def test_new_error_in_legacy_file_blocks(self) -> None:
+        legacy = "print(y)\n"
+        self.commit_base("old.py", legacy)
+        self.repo.write("old.py", legacy + "print(w)\n")
+        self.repo.stage("old.py")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("F821", r.stdout + r.stderr)
+
+    @unittest.skipUnless(HAS_RUFF, "ruff not installed")
+    def test_clean_file_stays_clean(self) -> None:
+        self.commit_base("ok.py", "x = 1\n")
+        self.repo.write("ok.py", "x = 1\ny=2\n")
+        self.repo.stage("ok.py")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.repo.index("ok.py"), "x = 1\ny = 2\n")
+
+    @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
+    def test_zsh_is_not_shellchecked(self) -> None:
+        self.repo.write("tool", "#!/bin/zsh\nprint -P '%F{red}x'\n")
+        self.repo.stage("tool")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
+    def test_legacy_shell_warning_does_not_block(self) -> None:
+        self.commit_base("s.sh", "#!/bin/sh\nunused=1\n")
+        self.repo.write("s.sh", "#!/bin/sh\nunused=1\necho ok\n")
+        self.repo.stage("s.sh")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    @unittest.skipUnless(HAS_RUFF, "ruff not installed")
+    def test_non_ascii_file_name(self) -> None:
+        git(self.repo.path, "config", "core.quotePath", "true")
+        self.repo.write("한글.py", "x=1\n")
+        self.repo.stage("한글.py")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.repo.index("한글.py"), "x = 1\n")
+
     @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
     def test_shell_info_does_not_block(self) -> None:
         self.repo.write("s.sh", "#!/bin/sh\necho $1\n")

@@ -120,6 +120,13 @@ class PythonHookTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("SC2034", r.stdout + r.stderr)
 
+    @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
+    def test_shell_info_does_not_block(self) -> None:
+        self.repo.write("s.sh", "#!/bin/sh\necho $1\n")
+        self.repo.stage("s.sh")
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 class HuskyForwardTest(unittest.TestCase):
     def test_husky_forward_runs_global_hook(self) -> None:

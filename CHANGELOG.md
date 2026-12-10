@@ -1,5 +1,13 @@
 # .github
 
+## 2.5.2
+
+### Patch Changes
+
+- [#268](https://github.com/arami-works/.github/pull/268) [`a52d08a`](https://github.com/arami-works/.github/commit/a52d08ad65a106079664fba7e7bf5286117ac3c8) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: the Android versionCode floor call to the Expo API now sends a named User-Agent; Cloudflare rejected the default Python agent with HTTP 403, so the floor step failed before the Android build.
+
+- [#266](https://github.com/arami-works/.github/pull/266) [`4975049`](https://github.com/arami-works/.github/commit/49750497631c29e80708d4251ae7cb2e343dd423) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: the app and web jobs fail when DOPPLER_TOKEN reads a Doppler config other than the deploy environment.
+
 ## 2.5.1
 
 ### Patch Changes

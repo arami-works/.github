@@ -1,0 +1,103 @@
+name: Hooks sync
+
+# INF-2373: the commit hooks (husky + lint-staged in npm repos, a ruff/shellcheck
+# .githooks/pre-commit in Python repos) live in templates/hooks/<kind>/. When they
+# change on main (or on dispatch), this opens or updates one PR per org repo that
+# overwrites the hook files with scripts/sync_hooks.py, adds an empty changeset and
+# turns on auto-merge, so GitHub merges it once the repo's required checks pass.
+# package.json (husky, lint-staged, "prepare") is set up once by hand per repo.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "templates/hooks/**"
+      - "scripts/sync_hooks.py"
+      - ".github/workflows/hooks-sync.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hooks-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync (${{ matrix.repo }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: aramiclaw, kind: npm }
+          - { repo: starlog, kind: npm }
+          - { repo: giveandtake, kind: npm }
+          - { repo: foundation, kind: npm }
+          - { repo: design, kind: npm-workspaces }
+          - { repo: .github, kind: python }
+    steps:
+      - name: Mint arami-bot token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          owner: arami-works
+          repositories: ${{ matrix.repo }}
+
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: arami-works/${{ matrix.repo }}
+          token: ${{ steps.app.outputs.token }}
+          path: target
+
+      - name: Sync hook files
+        id: sync
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          changed="$(python3 source/scripts/sync_hooks.py \
+            --templates source/templates/hooks --kind "$KIND" --repo target)"
+          echo "$changed"
+          if [ -n "$changed" ] && [ -f target/.changeset/config.json ]; then
+            # One file per source commit, as in agent-rules-sync.yml.
+            printf -- '---\n---\n' > "target/.changeset/hooks-sync-${GITHUB_SHA::7}.md"
+          fi
+          {
+            echo "changed<<EOF"
+            echo "$changed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the pull request
+        id: pr
+        if: ${{ steps.sync.outputs.changed != '' }}
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app.outputs.token }}
+          path: target
+          branch: chore/hooks-sync
+          delete-branch: true
+          commit-message: "chore(hooks): sync commit hooks from arami-works/.github"
+          title: "chore(hooks): sync commit hooks from arami-works/.github"
+          body: |
+            Synced from `templates/hooks/${{ matrix.kind }}/` in arami-works/.github (${{ github.sha }}).
+
+            These files are generated; change them in arami-works/.github, not here. Auto-merge is on: GitHub merges this once the required checks pass.
+
+            🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+      - name: Turn on auto-merge
+        if: ${{ steps.pr.outputs.pull-request-url != '' && steps.pr.outputs.pull-request-operation != 'closed' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ steps.pr.outputs.pull-request-url }}
+        run: gh pr merge "$PR_URL" --auto --squash

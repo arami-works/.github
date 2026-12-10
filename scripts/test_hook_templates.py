@@ -6,6 +6,7 @@ runs the hook directly, the way git would.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -205,14 +206,34 @@ class LintStagedConfigTest(unittest.TestCase):
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         cmds = json.loads(r.stdout)
-        self.assertEqual(len(cmds), 2)
+        # eslint per package first, then one prettier over every file, in order:
+        # one glob per file, so lint-staged never runs two tools on it at once.
+        eslint = [c for c in cmds if "eslint --fix" in c]
+        self.assertEqual(len(eslint), 2)
         self.assertTrue(
-            any("--workspace packages/a" in c and "x.ts" in c for c in cmds)
+            any("--workspace packages/a" in c and "x.ts" in c for c in eslint)
         )
         self.assertTrue(
-            any("--workspace packages/b" in c and "y.tsx" in c for c in cmds)
+            any("--workspace packages/b" in c and "y.tsx" in c for c in eslint)
         )
-        self.assertFalse(any("z.ts" in c for c in cmds))
+        self.assertFalse(any("z.ts" in c for c in eslint))
+        self.assertTrue(cmds[-1].startswith("prettier --write"))
+        for f in ("x.ts", "y.tsx", "z.ts"):
+            self.assertIn(f, cmds[-1])
+
+    def test_lintstaged_globs_do_not_overlap(self) -> None:
+        for kind, name in (
+            ("npm", ".lintstagedrc.json"),
+            ("npm-workspaces", ".lintstagedrc.mjs"),
+        ):
+            text = (TEMPLATES / kind / name).read_text()
+            for ext in ("ts", "tsx", "js", "md", "json"):
+                keys = [
+                    k
+                    for k in re.findall(r'"(\*\.\{[^}]*\})"', text)
+                    if re.search(rf"[{{,]{ext}[,}}]", k)
+                ]
+                self.assertEqual(len(keys), 1, f"{kind}: .{ext} matches {keys}")
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ jobs:
           - { repo: aramiclaw, kind: npm }
           - { repo: starlog, kind: npm }
           - { repo: giveandtake, kind: npm }
-          - { repo: foundation, kind: npm }
+          - { repo: foundation, kind: npm-workspaces }
           - { repo: design, kind: npm-workspaces }
           - { repo: .github, kind: python }
     steps:

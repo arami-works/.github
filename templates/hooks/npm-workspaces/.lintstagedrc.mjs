@@ -13,6 +13,8 @@ function workspaceOf(file) {
     : null;
 }
 
+// One glob per file type, so lint-staged never runs two tools on one file at once:
+// for TypeScript, eslint (per package) runs first, then prettier.
 export default {
   "*.{ts,tsx}": (files) => {
     const groups = new Map();
@@ -20,9 +22,11 @@ export default {
       const ws = workspaceOf(f);
       if (ws) groups.set(ws, [...(groups.get(ws) ?? []), f]);
     }
-    return [...groups].map(
-      ([ws, fs]) => `npm exec --workspace ${ws} -- eslint --fix ${fs.map(quote).join(" ")}`,
+    const eslint = [...groups].map(
+      ([ws, fs]) =>
+        `npm exec --workspace ${ws} -- eslint --fix ${fs.map(quote).join(" ")}`,
     );
+    return [...eslint, `prettier --write ${files.map(quote).join(" ")}`];
   },
-  "*.{ts,tsx,js,jsx,mjs,cjs,md,json,yml,yaml,css}": "prettier --write",
+  "*.{js,jsx,mjs,cjs,md,json,yml,yaml,css}": "prettier --write",
 };

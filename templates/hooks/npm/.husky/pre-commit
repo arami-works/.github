@@ -1,0 +1,8 @@
+#!/bin/sh
+# Managed by arami-works/.github templates/hooks (INF-2373); hooks-sync.yml overwrites it.
+# Fixes and checks staged files with lint-staged (.lintstagedrc.*). Silent on success.
+if [ ! -x node_modules/.bin/lint-staged ]; then
+  echo "pre-commit: run npm install first" >&2
+  exit 1
+fi
+exec node_modules/.bin/lint-staged --quiet

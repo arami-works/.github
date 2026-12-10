@@ -1,5 +1,11 @@
 # .github
 
+## 2.5.0
+
+### Minor Changes
+
+- [#257](https://github.com/arami-works/.github/pull/257) [`b8d4d64`](https://github.com/arami-works/.github/commit/b8d4d640867c66a6b300f73e16b1353486eda632) Thanks [@cheunjm](https://github.com/cheunjm)! - update-policy: add the reusable "Update policy" workflow, which sets an app's Remote Config min_version or recommended_version after checking the stores serve it.
+
 ## 2.4.2
 
 ### Patch Changes

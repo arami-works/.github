@@ -183,6 +183,16 @@ class PythonHookTest(unittest.TestCase):
         self.assertEqual(self.repo.index("한글.py"), "x = 1\n")
 
     @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
+    def test_hostile_shell_file_name_is_data(self) -> None:
+        # A name with sed metacharacters must not change the output rewrite.
+        name = "a|;x&\\1.sh"
+        self.repo.write(name, "#!/bin/sh\nunused=1\n")
+        self.repo.stage(name)
+        r = self.repo.run_python_hook()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f"In {name} line 2", r.stdout)
+
+    @unittest.skipUnless(HAS_SHELLCHECK, "shellcheck not installed")
     def test_shell_info_does_not_block(self) -> None:
         self.repo.write("s.sh", "#!/bin/sh\necho $1\n")
         self.repo.stage("s.sh")

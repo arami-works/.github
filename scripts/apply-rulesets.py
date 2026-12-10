@@ -13,7 +13,7 @@ openwiki merge falls back to once the ruleset refuses a direct merge.
     python3 scripts/apply-rulesets.py --repo design
     python3 scripts/apply-rulesets.py --all                 # every repo with ruleset = true
 
-Private repos need GitHub Pro for rulesets; public repos work on Free.
+Private repos need a paid plan for rulesets: Team for arami-works, Pro for personal repos.
 """
 
 import argparse

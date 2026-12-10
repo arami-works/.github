@@ -45,6 +45,13 @@ On `develop`, `plan` SHALL fail when no target is ticked, when the run is not on
 - **WHEN** `.changeset/pre.json` exists
 - **THEN** `plan` fails asking to leave pre mode
 
+### Requirement: Doppler config matches the environment
+Before the `app` and `web` jobs read Doppler, they SHALL fail when `DOPPLER_TOKEN` resolves to a Doppler config other than the deploy environment (`develop` or `master`). Dry runs skip the check.
+
+#### Scenario: Token from the other environment
+- **WHEN** the `master` environment's `DOPPLER_TOKEN` reads the `develop` config
+- **THEN** the job fails before building, naming both configs and the `sync-secrets.py --repo <repo> --name DOPPLER_TOKEN` command that fixes it
+
 ### Requirement: Production deploys the latest stable tag
 On `master` with an empty `tag`, `plan` SHALL resolve and deploy the newest stable `vX.Y.Z` tag.
 

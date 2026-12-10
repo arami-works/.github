@@ -5,7 +5,8 @@ Reads `[repos.<name>]` from secrets.manifest.toml, each under its `owner`
 (default arami-works). The ruleset, named
 `default-branch`, requires `ci / gate`, `changeset / check` and the repo's
 `extra_checks`, each pinned to the GitHub Actions app so another app cannot
-satisfy them. Repository admins can bypass it (D22.5). An existing ruleset of
+satisfy them. Repository admins can bypass it only through a pull request (D22.5,
+INF-2373 D3), so nobody pushes to the default branch directly. An existing ruleset of
 that name is updated in place. It also turns on "Allow auto-merge", which the
 openwiki merge falls back to once the ruleset refuses a direct merge.
 
@@ -53,7 +54,7 @@ def payload(extra_checks: list[str]) -> dict:
             {
                 "actor_id": ADMIN_ROLE_ID,
                 "actor_type": "RepositoryRole",
-                "bypass_mode": "always",
+                "bypass_mode": "pull_request",
             }
         ],
     }

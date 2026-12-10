@@ -101,7 +101,7 @@ class ApplyRulesetsTest(unittest.TestCase):
         )
         self.assertEqual(
             payload["bypass_actors"],
-            [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+            [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}],
         )
         self.assertEqual(self.calls(), [], "dry run must not call gh")
 

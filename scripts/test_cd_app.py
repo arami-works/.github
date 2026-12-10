@@ -929,9 +929,12 @@ class EasUploadOffTest(unittest.TestCase):
 
     def test_cli_accepts_the_flag(self):
         import subprocess, sys as _sys
+
         out = subprocess.run(
             [_sys.executable, cd_app.__file__, "run", "--help"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout
         self.assertIn("--eas-upload", out)
 
@@ -941,10 +944,13 @@ class FreshTmpdirTest(unittest.TestCase):
     local build gets its own empty TMPDIR; otherwise a master build reuses develop's bundle."""
 
     def test_every_local_build_has_its_own_tmpdir(self):
-        c = cfg(e2e=True, environment="master", message="v1.4.0", firebase_groups="master")
+        c = cfg(
+            e2e=True, environment="master", message="v1.4.0", firebase_groups="master"
+        )
         for platform in ("android", "ios"):
             builds = [
-                s for s in cd_app.plan_platform(c, EAS, platform, H, [])
+                s
+                for s in cd_app.plan_platform(c, EAS, platform, H, [])
                 if s.name.startswith("build ")
             ]
             self.assertTrue(builds)
@@ -963,12 +969,15 @@ class FreshTmpdirTest(unittest.TestCase):
             out = Path(root) / "seen"
             step = cd_app.Step(
                 "build master",
-                [sys.executable, "-c",
-                 (
-                     "import os,sys,tempfile;"
-                     "open(sys.argv[1],'w').write(tempfile.gettempdir()+'|'+str(os.listdir(tempfile.gettempdir())))"
-                 ),
-                 str(out)],
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import os,sys,tempfile;"
+                        "open(sys.argv[1],'w').write(tempfile.gettempdir()+'|'+str(os.listdir(tempfile.gettempdir())))"
+                    ),
+                    str(out),
+                ],
                 tmpdir=str(tmp),
             )
             self.assertEqual(cd_app.real_runner(step), 0)
@@ -978,7 +987,9 @@ class FreshTmpdirTest(unittest.TestCase):
 
     def test_other_steps_keep_the_environment(self):
         steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
-        self.assertTrue(all(not s.tmpdir for s in steps if not s.name.startswith("build ")))
+        self.assertTrue(
+            all(not s.tmpdir for s in steps if not s.name.startswith("build "))
+        )
 
 
 class VersionFloorTest(unittest.TestCase):
@@ -1201,6 +1212,13 @@ class VersionFloorLivePathTest(unittest.TestCase):
         ):
             cd_app.make_android_floor(cfg(environment="master"), EAS, False)()
         return requests
+
+    def test_sends_a_named_user_agent(self):
+        # Expo's Cloudflare front answers Python-urllib's default agent with HTTP 403
+        # (error 1010), so the floor step never reached the API (INF-2085).
+        req = self.run_floor(["1004007", 1_005_000])[0]
+        agent = req.get_header("User-agent") or ""
+        self.assertTrue(agent.startswith("arami-works-cd/"), agent)
 
     def test_sets_the_floor_with_the_mutation_and_bearer_token(self):
         reqs = self.run_floor(["1004007", 1_005_000])

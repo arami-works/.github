@@ -83,7 +83,9 @@ class Config:
     sideload_apk: bool
     out: str
     asc_key: bool
-    eas_upload: bool = True  # False: no `eas upload`; builds reach testers through Firebase only
+    eas_upload: bool = (
+        True  # False: no `eas upload`; builds reach testers through Firebase only
+    )
     firebase_app_ids: dict = field(default_factory=dict)
 
 
@@ -93,9 +95,13 @@ class Step:
     argv: list | None = None
     note: str = ""
     capture_url: bool = False  # keep the Expo link `eas upload` prints
-    fatal: bool = True  # False: a failure after the retries is a warning, the platform goes on
+    fatal: bool = (
+        True  # False: a failure after the retries is a warning, the platform goes on
+    )
     output: str = ""  # file the step writes; its directory is created first
-    retries: int = 0  # extra attempts after a non-zero exit (idempotent network steps only)
+    retries: int = (
+        0  # extra attempts after a non-zero exit (idempotent network steps only)
+    )
     # emptied, then passed as TMPDIR: Metro caches transforms in os.tmpdir() and its key
     # ignores EXPO_PUBLIC_* values, so a shared cache ships another environment's (INF-2236)
     tmpdir: str = ""
@@ -128,7 +134,11 @@ def internal_profile_name(eas: dict, env: str) -> str:
     """The installable Android profile of <env>: <env>-internal, else the legacy <env>-apk."""
     profiles = eas.get("build") or {}
     legacy = f"{env}-apk"
-    return legacy if f"{env}-internal" not in profiles and legacy in profiles else f"{env}-internal"
+    return (
+        legacy
+        if f"{env}-internal" not in profiles and legacy in profiles
+        else f"{env}-internal"
+    )
 
 
 def artifact_ext(profile: dict, platform: str) -> str:
@@ -245,24 +255,22 @@ def _build_and_upload(
         output=path,
         tmpdir=str(Path(path).parent / f"tmp-{profile_name}"),
     )
-    upload = (
-        Step(
-            f"upload {profile_name}",
-            [
-                "eas",
-                "upload",
-                "--platform",
-                platform,
-                "--build-path",
-                path,
-                "--fingerprint",
-                hash_,
-                "--non-interactive",
-            ],
-            capture_url=True,
-            retries=NETWORK_RETRIES,
-            fatal=deferred is None,
-        )
+    upload = Step(
+        f"upload {profile_name}",
+        [
+            "eas",
+            "upload",
+            "--platform",
+            platform,
+            "--build-path",
+            path,
+            "--fingerprint",
+            hash_,
+            "--non-interactive",
+        ],
+        capture_url=True,
+        retries=NETWORK_RETRIES,
+        fatal=deferred is None,
     )
     if deferred is None:
         return [build, upload]
@@ -460,6 +468,7 @@ def plan_platform(
 
 
 EXPO_GRAPHQL_URL = "https://api.expo.dev/graphql"
+EXPO_USER_AGENT = "arami-works-cd/1"
 CREATE_APP_VERSION = (
     "mutation CreateAppVersionMutation($appVersionInput: AppVersionInput!) "
     "{ appVersion { createAppVersion(appVersionInput: $appVersionInput) { id } } }"
@@ -577,6 +586,9 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
                 headers={
                     "Authorization": f"Bearer {os.environ.get('EXPO_TOKEN', '')}",
                     "Content-Type": "application/json",
+                    # Expo's Cloudflare front rejects Python-urllib's default agent
+                    # with HTTP 403 (error 1010).
+                    "User-Agent": EXPO_USER_AGENT,
                 },
             )
             print(
@@ -643,7 +655,9 @@ def check_distinct(hash_: str, other_hash: str) -> None:
     """R15: builds carry no environment (uploaded local builds have no profile or channel),
     so the lookup can only tell develop's builds from master's by fingerprint."""
     if hash_ == other_hash:
-        raise AppError(f"develop and master share fingerprint {hash_}: builds can't be told apart")
+        raise AppError(
+            f"develop and master share fingerprint {hash_}: builds can't be told apart"
+        )
 
 
 def format_modes(modes: dict) -> str:
@@ -678,7 +692,9 @@ def run_platforms(
             builds = list_builds(platform, hash_)
             if cfg.app and platform in cfg.platforms:
                 if has_build(builds, platform, hash_):
-                    log("decision: a finished build of this fingerprint exists: OTA, then build")
+                    log(
+                        "decision: a finished build of this fingerprint exists: OTA, then build"
+                    )
                     mode = "OTA + build"
                 else:
                     log("decision: no finished build of this fingerprint: build only")
@@ -707,10 +723,14 @@ def run_platforms(
                             urls[step.name] = url
                     if not code or attempt == step.retries:
                         break
-                    log(f"::warning::{platform}: {step.name} failed (exit {code}), retrying in {RETRY_PAUSE_SECONDS}s")
+                    log(
+                        f"::warning::{platform}: {step.name} failed (exit {code}), retrying in {RETRY_PAUSE_SECONDS}s"
+                    )
                     pause(RETRY_PAUSE_SECONDS)
                 if code and not step.fatal:
-                    log(f"::warning::{platform}: {step.name} failed (exit {code}); continuing, it is bookkeeping only")
+                    log(
+                        f"::warning::{platform}: {step.name} failed (exit {code}); continuing, it is bookkeeping only"
+                    )
                     continue
                 if code:
                     log(f"::error::{platform}: {step.name} failed (exit {code})")
@@ -769,45 +789,78 @@ def _pairs(values: list) -> dict:
     return out
 
 
-def make_lookups(cfg: Config, dry_run: bool, given: dict, given_other: dict, builds_files: dict):
+def make_lookups(
+    cfg: Config, dry_run: bool, given: dict, given_other: dict, builds_files: dict
+):
     """The read-only lookups: both environments' fingerprints, then the build list. In a dry
     run without EXPO_TOKEN they are printed, not run, unless given on the command line."""
     have_token = bool(os.environ.get("EXPO_TOKEN"))
 
     def capture(argv):
         print(f"$ {shlex.join(argv)}", flush=True)
-        return subprocess.run(argv, check=True, stdout=subprocess.PIPE, text=True).stdout
+        return subprocess.run(
+            argv, check=True, stdout=subprocess.PIPE, text=True
+        ).stdout
 
     def fingerprint(platform, environment, overrides):
-        argv = ["eas", "fingerprint:generate", "-p", platform, "-e", environment, "--json"]
+        argv = [
+            "eas",
+            "fingerprint:generate",
+            "-p",
+            platform,
+            "-e",
+            environment,
+            "--json",
+        ]
         if platform in overrides:
             hash_, source = overrides[platform], "given"
         elif dry_run and not have_token:
             print(f"[dry run] {shlex.join(argv)}")
-            hash_, source = f"<fingerprint-{platform}-{environment}>", "not computed: no EXPO_TOKEN"
+            hash_, source = (
+                f"<fingerprint-{platform}-{environment}>",
+                "not computed: no EXPO_TOKEN",
+            )
         else:
             hash_, source = fingerprint_hash(capture(argv)), "eas fingerprint:generate"
         print(f"fingerprint {environment} {hash_} ({source})")
         return hash_
 
     def fingerprints(platform):
-        return (fingerprint(platform, cfg.environment, given),
-                fingerprint(platform, OTHER_ENVIRONMENT[cfg.environment], given_other))
+        return (
+            fingerprint(platform, cfg.environment, given),
+            fingerprint(platform, OTHER_ENVIRONMENT[cfg.environment], given_other),
+        )
 
     def list_builds(platform, hash_):
-        list_argv = ["eas", "build:list", "-p", platform, "--fingerprint-hash", hash_, "--status", "finished",
-                     "--limit", "50", "--json", "--non-interactive"]
+        list_argv = [
+            "eas",
+            "build:list",
+            "-p",
+            platform,
+            "--fingerprint-hash",
+            hash_,
+            "--status",
+            "finished",
+            "--limit",
+            "50",
+            "--json",
+            "--non-interactive",
+        ]
         if platform in builds_files:
             builds = parse_builds(Path(builds_files[platform]).read_text())
             print(f"builds: {len(builds)} from {builds_files[platform]} (given)")
         elif dry_run and not have_token:
             builds = []
-            print(f"[dry run] {shlex.join(list_argv)}  (not run: no EXPO_TOKEN; assuming no build)")
+            print(
+                f"[dry run] {shlex.join(list_argv)}  (not run: no EXPO_TOKEN; assuming no build)"
+            )
         else:
             builds = parse_builds(capture(list_argv))
             print(f"builds: {len(builds)} listed")
-        _summary(f"- **{platform}:** fingerprint `{hash_}`, "
-                 f"{'a build exists' if has_build(builds, platform, hash_) else 'no build yet'}")
+        _summary(
+            f"- **{platform}:** fingerprint `{hash_}`, "
+            f"{'a build exists' if has_build(builds, platform, hash_) else 'no build yet'}"
+        )
         return builds
 
     return fingerprints, list_builds
@@ -901,7 +954,11 @@ def main(argv: list) -> int:
         f"app {cfg.app}, e2e {cfg.e2e}{', dry run' if args.dry_run else ''}"
     )
     fingerprints, list_builds = make_lookups(
-        cfg, args.dry_run, _pairs(args.fingerprint), _pairs(args.other_fingerprint), _pairs(args.builds_json)
+        cfg,
+        args.dry_run,
+        _pairs(args.fingerprint),
+        _pairs(args.other_fingerprint),
+        _pairs(args.builds_json),
     )
     modes: dict = {}
     failed = run_platforms(

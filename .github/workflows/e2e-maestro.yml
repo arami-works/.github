@@ -1,6 +1,6 @@
 name: E2E (Maestro)
 
-# Reusable Maestro e2e for Android, iOS and web (openspec/specs/e2e-maestro).
+# Reusable e2e for Android, iOS (Maestro) and web (Playwright, INF-2405) (openspec/specs/e2e-maestro).
 # The workflow owns the toolchain and the device: it boots an Android emulator,
 # an iOS simulator or a headless Chrome, then hands the device to the caller's
 # test command as E2E_DEVICE (emulator serial, simulator UDID or web URL) with
@@ -1048,10 +1048,10 @@ jobs:
     env:
       E2E_PLATFORM: web
       E2E_DEVICE: ${{ inputs.web-url }}
-      # On web Maestro identifies the app by its URL, so flows written as
-      # `appId: ${MAESTRO_APP_ID}` target the site unchanged (INF-2396 D2).
-      MAESTRO_APP_ID: ${{ inputs.web-url }}
-      E2E_APP_ID: ${{ inputs.web-url }}
+      # Web runs Playwright, not Maestro (INF-2405): Maestro's web driver is beta and
+      # cannot move typing between fields of a React Native Web form. Playwright's
+      # baseURL comes from E2E_BASE_URL.
+      E2E_BASE_URL: ${{ inputs.web-url }}
     steps:
       - name: Check web URL
         run: |
@@ -1113,8 +1113,6 @@ jobs:
           {
             echo "E2E_EMAIL=$email"
             echo "E2E_PASSWORD=$password"
-            echo "MAESTRO_E2E_EMAIL=$email"
-            echo "MAESTRO_E2E_PASSWORD=$password"
           } >> "$GITHUB_ENV"
 
       - name: Set up
@@ -1131,43 +1129,8 @@ jobs:
           mkdir -p "$E2E_ARTIFACTS"
           bash -euo pipefail -c "$COMMAND" 2>&1 | tee "$E2E_ARTIFACTS/build-web.log"
 
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: ${{ inputs.maestro-version }}
-        run: |
-          # One install per runner and version (INF-2190): the installer stages its
-          # zip in $MAESTRO_DIR/tmp and exits 0 on a corrupt download, so two jobs
-          # sharing ~/.maestro on one host could leave both without maestro. A
-          # runner that already has this version skips the download.
-          # The installer appends a PATH line to ${ZDOTDIR:-$HOME}/.zshrc whenever
-          # maestro is not on PATH. On a self-hosted runner that is the real
-          # ~/.zshrc, so point ZDOTDIR at the job's temp dir and put the install
-          # dir on PATH first.
-          export MAESTRO_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro/$MAESTRO_VERSION"
-          export ZDOTDIR="$RUNNER_TEMP" PATH="$MAESTRO_DIR/bin:$PATH"
-          installed() { "$MAESTRO_DIR/bin/maestro" --version 2>/dev/null | tail -n 1 || true; }
-          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
-            rm -rf "${MAESTRO_DIR:?}"
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
-          if [ "$(installed)" != "$MAESTRO_VERSION" ]; then
-            echo "::error::Maestro $MAESTRO_VERSION is not installed in $MAESTRO_DIR (got '$(installed)')"
-            exit 1
-          fi
-          echo "Maestro $(installed) at $MAESTRO_DIR"
-          echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
-
-      # Maestro's web driver starts Chrome itself; on a runner it must be headless
-      # and unsandboxed. Its ChromeDriver launches /opt/google/chrome/chrome
-      # directly, so a wrapper on /usr/bin/google-chrome is never used and Chrome
-      # exits at startup ("session not created"). Wrap the real binary instead.
-      - name: Wrap Chrome for headless CI
-        if: runner.os == 'Linux'
-        run: |
-          chrome=/opt/google/chrome/chrome
-          sudo mv "$chrome" "$chrome.original"
-          printf '#!/bin/sh\nexec %s.original "$@" --no-sandbox --headless=new --disable-dev-shm-usage --disable-gpu\n' "$chrome" | sudo tee "$chrome"
-          sudo chmod +x "$chrome"
+      - name: Install Playwright browser
+        run: npx --no-install playwright install --with-deps chromium
 
       - name: Serve app
         if: inputs.serve-command != ''
@@ -1183,20 +1146,21 @@ jobs:
           echo "::error::Nothing answered at $E2E_DEVICE after 120s"
           exit 1
 
-      - name: Run Maestro suite
+      # The app's playwright.config.ts owns the tests (testDir, reporters, output).
+      # include-tags maps to Playwright tags: `smoke` runs only tests tagged @smoke.
+      - name: Run Playwright suite
         env:
           COMMAND: ${{ inputs.test-command }}
-          FLOWS: ${{ inputs.flows-path }}
           TAGS: ${{ inputs.include-tags }}
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ inputs.artifact-path }}/report.xml
         run: |
           mkdir -p "$E2E_ARTIFACTS"
           if [ -n "$COMMAND" ]; then
             bash -euo pipefail -c "$COMMAND"
           else
-            tags=()
-            if [ -n "$TAGS" ]; then tags=(--include-tags "$TAGS"); fi
-            maestro test --platform web "$FLOWS" ${tags[@]+"${tags[@]}"} --format junit \
-              --output "$E2E_ARTIFACTS/report.xml" --debug-output "$E2E_ARTIFACTS/maestro"
+            grep=()
+            if [ -n "$TAGS" ]; then grep=(--grep "@(${TAGS//,/|})"); fi
+            npx --no-install playwright test ${grep[@]+"${grep[@]}"} --output "$E2E_ARTIFACTS/playwright"
           fi
 
       - name: Tear down
@@ -1205,10 +1169,9 @@ jobs:
           COMMAND: ${{ inputs.teardown-command }}
         run: bash -euo pipefail -c "$COMMAND"
 
-      # Maestro's debug output records the flow variables, the test account included
-      # (INF-2200): scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every
-      # file before the artifacts leave the runner. Build outputs the upload skips
-      # are skipped here too.
+      # Playwright traces record typed values, the test account included (INF-2200):
+      # scrub E2E_EMAIL and E2E_PASSWORD (also JSON-escaped) from every file before
+      # the artifacts leave the runner. Traces are zips, so they are dropped instead.
       - name: Redact test account
         id: redact
         if: failure()
@@ -1233,6 +1196,9 @@ jobs:
                   path = os.path.join(dirpath, name)
                   if os.path.islink(path):
                       os.remove(path)  # the upload would follow it past the redaction
+                      continue
+                  if name.endswith(".zip"):
+                      os.remove(path)  # Playwright traces: compressed, so not scrubbable
                       continue
                   if name.endswith(".apk") or not stat.S_ISREG(os.lstat(path).st_mode):
                       continue

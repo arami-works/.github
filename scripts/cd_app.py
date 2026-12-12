@@ -4,39 +4,31 @@
   cd_app.py run --environment develop|master --message MSG --platforms android,ios
                 [--app true] [--e2e false] [--e2e-platforms android,ios]
                 [--store-submit false] [--firebase-groups ''] [--sideload-apk false]
-                [--out DIR] [--eas-json eas.json] [--dry-run]
-                [--fingerprint PLATFORM=HASH ...] [--other-fingerprint PLATFORM=HASH ...]
-                [--builds-json PLATFORM=FILE ...] [--android-version-floor false]
+                [--out DIR] [--eas-json eas.json] [--dry-run] [--android-version-floor false]
   cd_app.py submit-key-path --environment master [--eas-json eas.json]
 
 Per platform, in this order:
-  1. fingerprint: `eas fingerprint:generate -p <p> -e <env> --json`, and the same for the
-     other environment: equal hashes fail the platform before anything runs (R15), since
-     uploaded builds carry no environment and the lookup could not tell them apart;
-  2. lookup: `eas build:list --fingerprint-hash <hash>` (finished builds of that platform);
-  3. with --app: when a finished build of this fingerprint exists, publish the OTA first
-     (`doppler run -- eas update --channel <env> --environment preview|production`), so
-     existing installs update now; then always `eas build --local` (profile <env>) and
-     `eas upload --fingerprint <hash>` (deferred: it runs after distribution and a failure,
-     such as the EAS free-plan quota, only warns); with --sideload-apk on Android also profile
-     <env>-internal, or the legacy <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
-     only ever gets an APK, the AAB only the store); on iOS, when <env> is store-signed and
-     --firebase-groups is set, the ad hoc <env>-internal profile when eas.json has one (an
-     installable IPA for Firebase, the store IPA for TestFlight); then distribute: Firebase App
-     Distribution (--firebase-groups) and, on
-     master, `eas submit` (--store-submit);
-  4. with --e2e: the test build for this fingerprint (profile e2e-<env>: an Android APK or
-     an iOS simulator build) is downloaded when EAS has one, else built and uploaded; an
-     Android APK this run's release part built (<env>, else <env>-apk) is copied instead. It
-     lands in <out>/<p>/e2e/ for the workflow to upload as artifact e2e-app-<p>.
+  1. with --app: publish the OTA (`doppler run -- eas update --channel <env> --environment
+     preview|production`). Apps use the fingerprint runtime version, so an update reaches
+     only installs whose native side matches this commit; with none it reaches nobody
+     (INF-2403). Then `eas build --local` (profile <env>); with --sideload-apk on Android
+     also profile <env>-internal, or the legacy <env>-apk (also built when --firebase-groups
+     is set and <env> is an AAB: Firebase only ever gets an APK, the AAB only the store);
+     on iOS, when <env> is store-signed and --firebase-groups is set, the ad hoc
+     <env>-internal profile when eas.json has one (an installable IPA for Firebase, the
+     store IPA for TestFlight, INF-2404); then distribute: Firebase App Distribution (--firebase-groups) and, on master,
+     `eas submit` (--store-submit). No build is uploaded to EAS: testers get builds from
+     Firebase, and the OTA needs no build on record;
+  2. with --e2e: an Android APK this run's release part built (<env>, else <env>-internal)
+     is copied; otherwise profile e2e-<env> (an Android APK or an iOS simulator build) is
+     built. It lands in <out>/<p>/e2e/ for the workflow to upload as artifact e2e-app-<p>.
 With --android-version-floor, before the first Android build the remote versionCode counter is
 raised to major*1000000 + minor*1000 of the app version when it is below (INF-2085 D38), so a
 store build decodes back to major.minor; it never lowers the counter.
 A failing platform fails the run only after the other platform finished.
 
---dry-run prints every command and runs none. The fingerprint and lookup are read-only:
-they run when EXPO_TOKEN is set; otherwise --fingerprint and --builds-json supply them,
-or a placeholder hash and an empty build list are used.
+--dry-run prints every command and runs none.
+--eas-upload is accepted for old callers and ignored.
 
 Environment: EXPO_TOKEN (also the bearer token of the versionCode floor's GraphQL call), FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 EXPO_ASC_API_KEY_PATH (set when an App Store Connect key is present: internal iOS builds
@@ -62,7 +54,7 @@ from pathlib import Path
 EAS_ENVIRONMENT = {"develop": "preview", "master": "production"}
 FIREBASE_TOOLS = "firebase-tools@15.8.0"
 PLATFORMS = ("android", "ios")
-# Network-only steps that are safe to repeat (eas upload, Firebase distribute) get this many
+# Network-only steps that are safe to repeat (Firebase distribute) get this many
 # retries, RETRY_PAUSE_SECONDS apart, so a blip does not throw away a 30-minute build.
 NETWORK_RETRIES = 2
 RETRY_PAUSE_SECONDS = 30
@@ -85,9 +77,6 @@ class Config:
     sideload_apk: bool
     out: str
     asc_key: bool
-    eas_upload: bool = (
-        True  # False: no `eas upload`; builds reach testers through Firebase only
-    )
     firebase_app_ids: dict = field(default_factory=dict)
 
 
@@ -96,7 +85,6 @@ class Step:
     name: str
     argv: list | None = None
     note: str = ""
-    capture_url: bool = False  # keep the Expo link `eas upload` prints
     fatal: bool = (
         True  # False: a failure after the retries is a warning, the platform goes on
     )
@@ -158,56 +146,6 @@ def submit_key_path(eas: dict, environment: str) -> str:
     ).get("serviceAccountKeyPath", "")
 
 
-# --- lookups --------------------------------------------------------------------------
-
-
-def fingerprint_hash(text: str) -> str:
-    try:
-        value = json.loads(text).get("hash")
-    except (ValueError, AttributeError):
-        value = None
-    if not value:
-        raise AppError("no hash in fingerprint:generate output")
-    return value
-
-
-def parse_builds(text: str) -> list:
-    data = json.loads(text or "[]")
-    if not isinstance(data, list):
-        raise AppError("eas build:list --json did not return a list")
-    return data
-
-
-def _matching(builds: list, platform: str, hash_: str) -> list:
-    out = []
-    for b in builds:
-        if str(b.get("platform", "")).lower() != platform:
-            continue
-        if str(b.get("status", "")).lower() != "finished":
-            continue
-        if ((b.get("fingerprint") or {}).get("hash")) != hash_:
-            continue
-        out.append(b)
-    return sorted(out, key=lambda b: b.get("createdAt") or "", reverse=True)
-
-
-def has_build(builds: list, platform: str, hash_: str) -> bool:
-    """A finished build of this fingerprint exists, so an OTA reaches installs now."""
-    return bool(_matching(builds, platform, hash_))
-
-
-def e2e_build_url(builds: list, platform: str, hash_: str) -> str | None:
-    """Newest installable test build of this fingerprint: an APK, or an iOS simulator build.
-    Uploaded local builds carry no profile name, so the artifact type decides."""
-    for b in _matching(builds, platform, hash_):
-        url = (b.get("artifacts") or {}).get("buildUrl") or ""
-        if platform == "android" and url.endswith(".apk"):
-            return url
-        if platform == "ios" and b.get("isForIosSimulator") and url:
-            return url
-    return None
-
-
 def platform_order(platforms: list, e2e_platforms: list, e2e: bool) -> list:
     order = [p for p in platforms if p in PLATFORMS]
     if e2e:
@@ -218,18 +156,14 @@ def platform_order(platforms: list, e2e_platforms: list, e2e: bool) -> list:
 # --- plan -----------------------------------------------------------------------------
 
 
-def _build_and_upload(
+def _build(
     profile_name: str,
     profile: dict,
     platform: str,
     path: str,
-    hash_: str,
     asc_key: bool,
-    deferred: list | None = None,
-) -> list:
-    """Build steps, then the EAS upload. With `deferred`, the upload goes into that list as a
-    non-fatal step for the caller to run after distribution: Firebase and `eas submit` read the
-    local file, and the upload is only bookkeeping (fingerprint record, Expo link)."""
+) -> Step:
+    """`eas build --local` of one profile into `path`."""
     argv = [
         "doppler",
         "run",
@@ -251,38 +185,15 @@ def _build_and_upload(
     if platform == "ios" and asc_key and internal_device:
         # Devices added with `eas device:create` can install this build.
         argv.append("--refresh-ad-hoc-provisioning-profile")
-    build = Step(
+    return Step(
         f"build {profile_name}",
         argv,
         output=path,
         tmpdir=str(Path(path).parent / f"tmp-{profile_name}"),
     )
-    upload = Step(
-        f"upload {profile_name}",
-        [
-            "eas",
-            "upload",
-            "--platform",
-            platform,
-            "--build-path",
-            path,
-            "--fingerprint",
-            hash_,
-            "--non-interactive",
-        ],
-        capture_url=True,
-        retries=NETWORK_RETRIES,
-        fatal=deferred is None,
-    )
-    if deferred is None:
-        return [build, upload]
-    deferred.append(upload)
-    return [build]
 
 
-def plan_platform(
-    cfg: Config, eas: dict, platform: str, hash_: str, builds: list
-) -> list:
+def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
     env = cfg.environment
     out = f"{cfg.out}/{platform}"
     steps: list = []
@@ -293,34 +204,32 @@ def plan_platform(
 
     if release:
         profile = resolve_profile(eas, env)
-        if has_build(builds, platform, hash_):
-            steps.append(
-                Step(
-                    "ota",
-                    [
-                        "doppler",
-                        "run",
-                        "--",
-                        "eas",
-                        "update",
-                        "--channel",
-                        env,
-                        "--environment",
-                        EAS_ENVIRONMENT[env],
-                        "--platform",
-                        platform,
-                        "--message",
-                        cfg.message,
-                        "--non-interactive",
-                    ],
-                )
+        # Every run: the fingerprint runtime version keeps the update to installs whose
+        # native side matches; with none installed it reaches nobody (INF-2403).
+        steps.append(
+            Step(
+                "ota",
+                [
+                    "doppler",
+                    "run",
+                    "--",
+                    "eas",
+                    "update",
+                    "--channel",
+                    env,
+                    "--environment",
+                    EAS_ENVIRONMENT[env],
+                    "--platform",
+                    platform,
+                    "--message",
+                    cfg.message,
+                    "--non-interactive",
+                ],
             )
+        )
         ext = artifact_ext(profile, platform)
         main = f"{out}/{env}.{ext}"
-        deferred: list = []
-        steps += _build_and_upload(
-            env, profile, platform, main, hash_, cfg.asc_key, deferred
-        )
+        steps.append(_build(env, profile, platform, main, cfg.asc_key))
 
         apk = ""
         apk_name = internal_profile_name(eas, env)
@@ -335,11 +244,8 @@ def plan_platform(
                     f"eas.json build profile {apk_name} must set android.buildType apk"
                 )
             apk = f"{out}/{apk_name}.apk"
-            # Built for Firebase (and this run's e2e) only: no EAS upload, so a release uses
-            # one upload of the EAS plan's quota, not two. EAS keeps the <env> build.
-            steps += _build_and_upload(
-                apk_name, apk_profile, platform, apk, hash_, cfg.asc_key, []
-            )
+            # Built for Firebase and this run's e2e.
+            steps.append(_build(apk_name, apk_profile, platform, apk, cfg.asc_key))
 
         if platform == "android":
             run_apk, run_apk_name = (main, env) if ext == "apk" else (apk, apk_name)
@@ -365,8 +271,8 @@ def plan_platform(
                     and artifact_ext(ipa_profile, platform) == "ipa"
                 ):
                     ipa = f"{out}/{ipa_name}.ipa"
-                    steps += _build_and_upload(
-                        ipa_name, ipa_profile, platform, ipa, hash_, cfg.asc_key, []
+                    steps.append(
+                        _build(ipa_name, ipa_profile, platform, ipa, cfg.asc_key)
                     )
                     target, target_name = ipa, ipa_name
                 else:
@@ -443,21 +349,11 @@ def plan_platform(
                     )
                 )
 
-        steps += deferred  # EAS upload last: a quota or GraphQL failure cannot block distribution
-
     if want_e2e:
         name = f"e2e-{env}"
-        url = e2e_build_url(builds, platform, hash_)
-        # e2e-<env> is read only when it is built: a run's own APK or a downloaded test
-        # build (an APK, or an iOS simulator tarball) needs no such profile.
-        if run_apk or url:
-            e2e_profile = None
-            ext = "apk" if platform == "android" else "tar.gz"
-        else:
-            e2e_profile = resolve_profile(eas, name)
-            ext = artifact_ext(e2e_profile, platform)
-        path = f"{out}/e2e/app.{ext}"
+        # e2e-<env> is read only when it is built: a run's own APK needs no such profile.
         if run_apk:
+            path = f"{out}/e2e/app.apk"
             steps.append(
                 Step(
                     f"copy {run_apk_name} for e2e",
@@ -465,25 +361,10 @@ def plan_platform(
                     output=path,
                 )
             )
-        elif url:
-            steps.append(
-                Step(
-                    f"download {name}",
-                    ["curl", "-fsSL", "--retry", "3", "-o", path, url],
-                    output=path,
-                )
-            )
         else:
-            # The suite runs the local file; the upload only lets later e2e-only runs reuse
-            # this build, so like the release uploads it is bookkeeping (an EAS quota or
-            # GraphQL failure warns instead of failing the platform).
-            e2e_upload: list = []
-            steps += _build_and_upload(
-                name, e2e_profile, platform, path, hash_, cfg.asc_key, e2e_upload
-            )
-            steps += e2e_upload
-    if not cfg.eas_upload:
-        steps = [s for s in steps if not s.name.startswith("upload ")]
+            e2e_profile = resolve_profile(eas, name)
+            path = f"{out}/e2e/app.{artifact_ext(e2e_profile, platform)}"
+            steps.append(_build(name, e2e_profile, platform, path, cfg.asc_key))
     return steps
 
 
@@ -671,18 +552,6 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
 # --- run ------------------------------------------------------------------------------
 
 
-OTHER_ENVIRONMENT = {"develop": "master", "master": "develop"}
-
-
-def check_distinct(hash_: str, other_hash: str) -> None:
-    """R15: builds carry no environment (uploaded local builds have no profile or channel),
-    so the lookup can only tell develop's builds from master's by fingerprint."""
-    if hash_ == other_hash:
-        raise AppError(
-            f"develop and master share fingerprint {hash_}: builds can't be told apart"
-        )
-
-
 def format_modes(modes: dict) -> str:
     return ",".join(f"{p}={m}" for p, m in modes.items())
 
@@ -691,8 +560,6 @@ def run_platforms(
     cfg: Config,
     eas: dict,
     platforms: list,
-    fingerprints,
-    list_builds,
     runner,
     log,
     modes: dict | None = None,
@@ -700,9 +567,8 @@ def run_platforms(
     android_floor=None,
 ) -> list:
     """Run every platform; a failure stops that platform only. Returns the failed ones.
-    fingerprints(platform) -> (this environment's hash, the other environment's hash);
-    list_builds(platform, hash) -> builds. A given `modes` dict gets each release platform's
-    decision, "OTA + build" or "build only", for the app job's `modes` output.
+    A given `modes` dict gets each release platform's mode ("OTA + build": every release
+    publishes the OTA, then builds) for the app job's `modes` output.
     android_floor(), when given, runs once before the first Android release build; its
     failure fails android before anything is built."""
     failed = []
@@ -710,20 +576,8 @@ def run_platforms(
     for platform in platforms:
         log(f"::group::{platform}")
         try:
-            hash_, other_hash = fingerprints(platform)
-            check_distinct(hash_, other_hash)
-            builds = list_builds(platform, hash_)
-            if cfg.app and platform in cfg.platforms:
-                if has_build(builds, platform, hash_):
-                    log(
-                        "decision: a finished build of this fingerprint exists: OTA, then build"
-                    )
-                    mode = "OTA + build"
-                else:
-                    log("decision: no finished build of this fingerprint: build only")
-                    mode = "build only"
-                if modes is not None:
-                    modes[platform] = mode
+            if cfg.app and platform in cfg.platforms and modes is not None:
+                modes[platform] = "OTA + build"
             if (
                 android_floor
                 and not floor_done
@@ -733,17 +587,12 @@ def run_platforms(
             ):
                 floor_done = True
                 android_floor()
-            urls: dict = {}
-            for step in plan_platform(cfg, eas, platform, hash_, builds):
+            for step in plan_platform(cfg, eas, platform):
                 if step.argv is None:
                     log(f"::notice::{step.note}")
                     continue
                 for attempt in range(step.retries + 1):
                     code = runner(step)
-                    if isinstance(code, tuple):
-                        code, url = code
-                        if url:
-                            urls[step.name] = url
                     if not code or attempt == step.retries:
                         break
                     log(
@@ -752,7 +601,7 @@ def run_platforms(
                     pause(RETRY_PAUSE_SECONDS)
                 if code and not step.fatal:
                     log(
-                        f"::warning::{platform}: {step.name} failed (exit {code}); continuing, it is bookkeeping only"
+                        f"::warning::{platform}: {step.name} failed (exit {code}); continuing"
                     )
                     continue
                 if code:
@@ -783,110 +632,12 @@ def real_runner(step: Step):
         env = {**os.environ, "TMPDIR": step.tmpdir}
         print(f"TMPDIR={step.tmpdir} (empty)", flush=True)
     print(f"$ {shlex.join(step.argv)}", flush=True)
-    if not step.capture_url:
-        return subprocess.run(step.argv, env=env).returncode
-    url = ""
-    with subprocess.Popen(
-        step.argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
-    ) as proc:
-        for line in proc.stdout:
-            sys.stdout.write(line)
-            m = re.search(r"https://expo\.dev/\S+", line)
-            if m:
-                url = m.group(0)
-    if url:
-        _summary(f"- **{step.name}:** {url}")
-    return proc.returncode, url
+    return subprocess.run(step.argv, env=env).returncode
 
 
 def dry_runner(step: Step):
     print(f"[dry run] {shlex.join(step.argv)}", flush=True)
     return 0
-
-
-def _pairs(values: list) -> dict:
-    out = {}
-    for v in values or []:
-        key, _, val = v.partition("=")
-        out[key] = val
-    return out
-
-
-def make_lookups(
-    cfg: Config, dry_run: bool, given: dict, given_other: dict, builds_files: dict
-):
-    """The read-only lookups: both environments' fingerprints, then the build list. In a dry
-    run without EXPO_TOKEN they are printed, not run, unless given on the command line."""
-    have_token = bool(os.environ.get("EXPO_TOKEN"))
-
-    def capture(argv):
-        print(f"$ {shlex.join(argv)}", flush=True)
-        return subprocess.run(
-            argv, check=True, stdout=subprocess.PIPE, text=True
-        ).stdout
-
-    def fingerprint(platform, environment, overrides):
-        argv = [
-            "eas",
-            "fingerprint:generate",
-            "-p",
-            platform,
-            "-e",
-            environment,
-            "--json",
-        ]
-        if platform in overrides:
-            hash_, source = overrides[platform], "given"
-        elif dry_run and not have_token:
-            print(f"[dry run] {shlex.join(argv)}")
-            hash_, source = (
-                f"<fingerprint-{platform}-{environment}>",
-                "not computed: no EXPO_TOKEN",
-            )
-        else:
-            hash_, source = fingerprint_hash(capture(argv)), "eas fingerprint:generate"
-        print(f"fingerprint {environment} {hash_} ({source})")
-        return hash_
-
-    def fingerprints(platform):
-        return (
-            fingerprint(platform, cfg.environment, given),
-            fingerprint(platform, OTHER_ENVIRONMENT[cfg.environment], given_other),
-        )
-
-    def list_builds(platform, hash_):
-        list_argv = [
-            "eas",
-            "build:list",
-            "-p",
-            platform,
-            "--fingerprint-hash",
-            hash_,
-            "--status",
-            "finished",
-            "--limit",
-            "50",
-            "--json",
-            "--non-interactive",
-        ]
-        if platform in builds_files:
-            builds = parse_builds(Path(builds_files[platform]).read_text())
-            print(f"builds: {len(builds)} from {builds_files[platform]} (given)")
-        elif dry_run and not have_token:
-            builds = []
-            print(
-                f"[dry run] {shlex.join(list_argv)}  (not run: no EXPO_TOKEN; assuming no build)"
-            )
-        else:
-            builds = parse_builds(capture(list_argv))
-            print(f"builds: {len(builds)} listed")
-        _summary(
-            f"- **{platform}:** fingerprint `{hash_}`, "
-            f"{'a build exists' if has_build(builds, platform, hash_) else 'no build yet'}"
-        )
-        return builds
-
-    return fingerprints, list_builds
 
 
 def _bool(value: str) -> bool:
@@ -915,23 +666,14 @@ def main(argv: list) -> int:
         default="false",
         help="true: raise the remote Android versionCode counter to major*1000000+minor*1000 first",
     )
-    r.add_argument("--eas-upload", default="true", help="false: skip every eas upload")
+    r.add_argument(
+        "--eas-upload",
+        default="true",
+        help="deprecated, ignored: no build is uploaded to EAS (INF-2403)",
+    )
     r.add_argument("--out", default="build-out")
     r.add_argument("--eas-json", default="eas.json")
     r.add_argument("--dry-run", action="store_true")
-    r.add_argument(
-        "--fingerprint",
-        action="append",
-        help="PLATFORM=HASH: skip fingerprint:generate",
-    )
-    r.add_argument(
-        "--other-fingerprint",
-        action="append",
-        help="PLATFORM=HASH: the other environment's hash; skip its fingerprint:generate",
-    )
-    r.add_argument(
-        "--builds-json", action="append", help="PLATFORM=FILE: skip build:list"
-    )
     k = sub.add_parser("submit-key-path")
     k.add_argument("--environment", required=True)
     k.add_argument("--eas-json", default="eas.json")
@@ -962,7 +704,6 @@ def main(argv: list) -> int:
         store_submit=_bool(args.store_submit),
         firebase_groups=args.firebase_groups.strip(),
         sideload_apk=_bool(args.sideload_apk),
-        eas_upload=_bool(args.eas_upload),
         out=args.out,
         asc_key=bool(os.environ.get("EXPO_ASC_API_KEY_PATH")),
         firebase_app_ids={
@@ -976,20 +717,11 @@ def main(argv: list) -> int:
         f"app step: environment {cfg.environment}, platforms {' '.join(order) or 'none'}, "
         f"app {cfg.app}, e2e {cfg.e2e}{', dry run' if args.dry_run else ''}"
     )
-    fingerprints, list_builds = make_lookups(
-        cfg,
-        args.dry_run,
-        _pairs(args.fingerprint),
-        _pairs(args.other_fingerprint),
-        _pairs(args.builds_json),
-    )
     modes: dict = {}
     failed = run_platforms(
         cfg,
         eas,
         order,
-        fingerprints,
-        list_builds,
         dry_runner if args.dry_run else real_runner,
         lambda line: print(line, flush=True),
         modes,

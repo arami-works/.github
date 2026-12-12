@@ -1,5 +1,21 @@
 # .github
 
+## 2.6.0
+
+### Minor Changes
+
+- [#278](https://github.com/arami-works/.github/pull/278) [`f50146c`](https://github.com/arami-works/.github/commit/f50146c892a738536e469cb8fde11fddf7ad8c23) Thanks [@cheunjm](https://github.com/cheunjm)! - cd runs e2e after every app or web deploy (skip_e2e to opt out), and the web e2e job signs in with its own test account against the deployed site (vars.WEB_URL).
+
+- [#282](https://github.com/arami-works/.github/pull/282) [`d4026eb`](https://github.com/arami-works/.github/commit/d4026ebf6d4373c68ed3ba45442096a010828e8a) Thanks [@cheunjm](https://github.com/cheunjm)! - cd sends a store-signed iOS release to Firebase through the ad hoc `<env>-internal` profile when eas.json has one (the store IPA still goes to TestFlight).
+
+- [#285](https://github.com/arami-works/.github/pull/285) [`69810aa`](https://github.com/arami-works/.github/commit/69810aad9474169b2148fbfdea134daf0e8f609f) Thanks [@cheunjm](https://github.com/cheunjm)! - The web e2e job runs the app's Playwright tests (`npx playwright test`, `E2E_BASE_URL` = the site) instead of Maestro; `include-tags: smoke` runs tests tagged `@smoke`.
+
+### Patch Changes
+
+- [#269](https://github.com/arami-works/.github/pull/269) [`eb2533e`](https://github.com/arami-works/.github/commit/eb2533e00d9a8742bd9a71289af8387863942731) Thanks [@cheunjm](https://github.com/cheunjm)! - Figma design options go on the screen's own `↳<Screen>` page as an `Options` section, not on an `Explorations` page.
+
+- [#281](https://github.com/arami-works/.github/pull/281) [`a07b9a7`](https://github.com/arami-works/.github/commit/a07b9a787a8dfaabf412dd80e2622850bbcba933) Thanks [@cheunjm](https://github.com/cheunjm)! - Figma design options never get a page of their own (no `↳<Screen> options` page); they stay a section on the screen's `↳<Screen>` page.
+
 ## 2.5.2
 
 ### Patch Changes

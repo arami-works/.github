@@ -311,6 +311,46 @@ class PlanTest(unittest.TestCase):
         )
         self.assertEqual(steps[3].argv[6], "/out/android/master-internal.apk")
 
+    def test_master_ios_store_build_sends_the_internal_ipa_to_firebase(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+            "android": {"buildType": "apk"},
+        }
+        c = cfg(
+            environment="master",
+            message="v1.4.0",
+            store_submit=True,
+            firebase_groups="qa",
+            asc_key=True,
+        )
+        steps = cd_app.plan_platform(c, eas, "ios")
+        self.assertEqual(
+            names(steps),
+            [
+                "ota",
+                "build master",
+                "build master-internal",
+                "firebase master-internal",
+                "submit",
+            ],
+        )
+        self.assertNotIn("--refresh-ad-hoc-provisioning-profile", steps[1].argv)
+        self.assertIn("--refresh-ad-hoc-provisioning-profile", steps[2].argv)
+        self.assertEqual(steps[3].argv[6], "/out/ios/master-internal.ipa")
+        self.assertEqual(steps[4].argv[-2], "/out/ios/master.ipa")
+
+    def test_master_ios_without_firebase_builds_no_internal_ipa(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+        }
+        c = cfg(environment="master", message="v1.4.0", store_submit=True)
+        steps = cd_app.plan_platform(c, eas, "ios")
+        self.assertEqual(names(steps), ["ota", "build master", "submit"])
+
     def test_internal_profile_must_build_an_apk(self):
         eas = json.loads(json.dumps(EAS))
         eas["build"]["master-internal"] = {"extends": "master"}

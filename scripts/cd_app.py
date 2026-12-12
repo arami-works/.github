@@ -20,7 +20,9 @@ Per platform, in this order:
      `eas upload --fingerprint <hash>` (deferred: it runs after distribution and a failure,
      such as the EAS free-plan quota, only warns); with --sideload-apk on Android also profile
      <env>-internal, or the legacy <env>-apk (also built when --firebase-groups is set and <env> is an AAB: Firebase
-     only ever gets an APK, the AAB only the store); then distribute: Firebase App
+     only ever gets an APK, the AAB only the store); on iOS, when <env> is store-signed and
+     --firebase-groups is set, the ad hoc <env>-internal profile when eas.json has one (an
+     installable IPA for Firebase, the store IPA for TestFlight); then distribute: Firebase App
      Distribution (--firebase-groups) and, on
      master, `eas submit` (--store-submit);
   4. with --e2e: the test build for this fingerprint (profile e2e-<env>: an Android APK or
@@ -348,14 +350,35 @@ def plan_platform(
                 # One installable build per release: the main APK, else <env>-internal.
                 target, target_name = (main, env) if ext == "apk" else (apk, apk_name)
             elif profile.get("distribution") == "store":
-                steps.append(
-                    Step(
-                        "note",
-                        note=f"firebase: the {env} iOS build is store-signed and cannot "
-                        "be installed from Firebase; it reaches testers through "
-                        "TestFlight",
-                    )
+                # A store-signed IPA cannot be installed from App Tester. When eas.json has
+                # an installable <env>-internal profile (ad hoc), build that for Firebase,
+                # like the Android APK; the store IPA still goes to TestFlight (INF-2404).
+                ipa_name = f"{env}-internal"
+                ipa_profile = (
+                    resolve_profile(eas, ipa_name)
+                    if ipa_name in (eas.get("build") or {})
+                    else {}
                 )
+                if (
+                    ipa_profile
+                    and ipa_profile.get("distribution") != "store"
+                    and artifact_ext(ipa_profile, platform) == "ipa"
+                ):
+                    ipa = f"{out}/{ipa_name}.ipa"
+                    steps += _build_and_upload(
+                        ipa_name, ipa_profile, platform, ipa, hash_, cfg.asc_key, []
+                    )
+                    target, target_name = ipa, ipa_name
+                else:
+                    steps.append(
+                        Step(
+                            "note",
+                            note=f"firebase: the {env} iOS build is store-signed and "
+                            "cannot be installed from Firebase, and eas.json has no "
+                            f"installable {ipa_name} profile; it reaches testers "
+                            "through TestFlight",
+                        )
+                    )
             else:
                 target, target_name = main, env
             if target:

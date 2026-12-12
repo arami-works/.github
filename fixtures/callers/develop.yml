@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       app:
-        description: "Build and distribute the app (OTA first when a build of this fingerprint exists)"
+        description: "Build and distribute the app (publishes an OTA update first)"
         type: boolean
         default: false
       web:

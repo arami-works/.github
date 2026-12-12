@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cd_app  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent / "cd_app.py"
-H = "819ad65ea892500f3dc7cd7d7f070313acff70e6"
 
 EAS = {
     "cli": {"appVersionSource": "remote"},
@@ -50,26 +49,6 @@ EAS = {
         "master": {"android": {"serviceAccountKeyPath": "./play-service-account.json"}}
     },
 }
-
-
-def build(
-    platform="ANDROID",
-    status="FINISHED",
-    hash_=H,
-    url="https://expo.dev/a/b.apk",
-    sim=False,
-    created="2026-11-01",
-):
-    return {
-        "id": url,
-        "platform": platform,
-        "status": status,
-        "fingerprint": {"hash": hash_},
-        "artifacts": {"buildUrl": url},
-        "isForIosSimulator": sim,
-        "buildProfile": None,
-        "createdAt": created,
-    }
 
 
 def cfg(**kw):
@@ -138,39 +117,7 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(cd_app.submit_key_path(EAS, "develop"), "")
 
 
-class LookupTest(unittest.TestCase):
-    def test_fingerprint_hash_from_json(self):
-        self.assertEqual(
-            cd_app.fingerprint_hash(json.dumps({"hash": H, "sources": []})), H
-        )
-        with self.assertRaisesRegex(
-            cd_app.AppError, "no hash in fingerprint:generate output"
-        ):
-            cd_app.fingerprint_hash("{}")
-
-    def test_has_build_needs_a_finished_build_of_this_platform_and_hash(self):
-        self.assertTrue(cd_app.has_build([build()], "android", H))
-        self.assertFalse(cd_app.has_build([build(status="ERRORED")], "android", H))
-        self.assertFalse(cd_app.has_build([build(platform="IOS")], "android", H))
-        self.assertFalse(cd_app.has_build([build(hash_="other")], "android", H))
-        self.assertFalse(cd_app.has_build([], "android", H))
-
-    def test_e2e_build_is_an_apk_or_a_simulator_build(self):
-        aab = build(url="https://expo.dev/a/store.aab")
-        apk_old = build(url="https://expo.dev/a/old.apk", created="2026-10-01")
-        apk_new = build(url="https://expo.dev/a/new.apk", created="2026-11-02")
-        self.assertEqual(
-            cd_app.e2e_build_url([aab, apk_old, apk_new], "android", H),
-            "https://expo.dev/a/new.apk",
-        )
-        self.assertIsNone(cd_app.e2e_build_url([aab], "android", H))
-        ipa = build(platform="IOS", url="https://expo.dev/a/app.ipa")
-        sim = build(platform="IOS", url="https://expo.dev/a/app.tar.gz", sim=True)
-        self.assertIsNone(cd_app.e2e_build_url([ipa], "ios", H))
-        self.assertEqual(
-            cd_app.e2e_build_url([ipa, sim], "ios", H), "https://expo.dev/a/app.tar.gz"
-        )
-
+class OrderTest(unittest.TestCase):
     def test_platform_order(self):
         self.assertEqual(
             cd_app.platform_order(["ios", "android"], ["android"], True),
@@ -186,9 +133,9 @@ class LookupTest(unittest.TestCase):
 
 
 class PlanTest(unittest.TestCase):
-    def test_develop_with_a_build_publishes_the_ota_first(self):
-        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [build()])
-        self.assertEqual(names(steps), ["ota", "build develop", "upload develop"])
+    def test_develop_publishes_the_ota_then_builds(self):
+        steps = cd_app.plan_platform(cfg(), EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build develop"])
         self.assertEqual(
             steps[0].argv,
             [
@@ -226,32 +173,43 @@ class PlanTest(unittest.TestCase):
                 "/out/android/develop.apk",
             ],
         )
-        self.assertEqual(
-            steps[2].argv,
-            [
-                "eas",
-                "upload",
-                "--platform",
-                "android",
-                "--build-path",
-                "/out/android/develop.apk",
-                "--fingerprint",
-                H,
-                "--non-interactive",
-            ],
-        )
-        self.assertTrue(steps[2].capture_url)
 
-    def test_without_a_build_it_only_builds(self):
-        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [build(hash_="old")])
-        self.assertEqual(names(steps), ["build develop", "upload develop"])
+    def test_every_release_publishes_the_ota_before_any_build(self):
+        """INF-2403: no lookup decides it; the fingerprint runtime version keeps an update
+        to matching installs."""
+        cases = [
+            cfg(),
+            cfg(environment="master", message="v1.4.0", store_submit=True),
+            cfg(firebase_groups="testers", sideload_apk=True, e2e=True),
+        ]
+        for c in cases:
+            for platform in ("android", "ios"):
+                with self.subTest(env=c.environment, platform=platform):
+                    n = names(cd_app.plan_platform(c, EAS, platform))
+                    self.assertEqual(n[0], "ota")
+                    self.assertEqual(n.count("ota"), 1)
+
+    def test_no_step_uploads_or_looks_up_builds(self):
+        cases = [
+            cfg(),
+            cfg(e2e=True, environment="master", message="v1.4.0"),
+            cfg(firebase_groups="develop", sideload_apk=True, e2e=True),
+            cfg(app=False, e2e=True),
+        ]
+        for c in cases:
+            for platform in ("android", "ios"):
+                with self.subTest(env=c.environment, platform=platform, app=c.app):
+                    for s in cd_app.plan_platform(c, EAS, platform):
+                        argv = " ".join(s.argv or [])
+                        self.assertNotIn("eas upload", argv)
+                        self.assertNotIn("build:list", argv)
+                        self.assertNotIn("fingerprint:generate", argv)
+                        self.assertNotIn("curl", argv)
 
     def test_develop_distributes_to_firebase(self):
-        steps = cd_app.plan_platform(cfg(firebase_groups="testers"), EAS, "ios", H, [])
-        self.assertEqual(
-            names(steps), ["build develop", "firebase develop", "upload develop"]
-        )
-        fb = steps[1]
+        steps = cd_app.plan_platform(cfg(firebase_groups="testers"), EAS, "ios")
+        self.assertEqual(names(steps), ["ota", "build develop", "firebase develop"])
+        fb = steps[2]
         self.assertEqual(
             fb.argv[:8],
             [
@@ -268,29 +226,21 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(
             fb.argv[8:12], ["1:111:ios:bb", "--groups", "testers", "--release-notes"]
         )
-        self.assertTrue(steps[2].name == "upload develop" and not steps[2].fatal)
 
     def test_ios_internal_build_refreshes_ad_hoc_profile_with_an_asc_key(self):
-        steps = cd_app.plan_platform(cfg(asc_key=True), EAS, "ios", H, [])
-        self.assertIn("--refresh-ad-hoc-provisioning-profile", steps[0].argv)
+        steps = cd_app.plan_platform(cfg(asc_key=True), EAS, "ios")
+        self.assertIn("--refresh-ad-hoc-provisioning-profile", steps[1].argv)
         steps = cd_app.plan_platform(
-            cfg(asc_key=True, environment="master"), EAS, "ios", H, []
+            cfg(asc_key=True, environment="master"), EAS, "ios"
         )
-        self.assertNotIn("--refresh-ad-hoc-provisioning-profile", steps[0].argv)
+        self.assertNotIn("--refresh-ad-hoc-provisioning-profile", steps[1].argv)
 
     def test_sideload_apk_builds_the_apk_profile(self):
-        steps = cd_app.plan_platform(cfg(sideload_apk=True), EAS, "android", H, [])
-        self.assertEqual(
-            names(steps),
-            [
-                "build develop",
-                "build develop-apk",
-                "upload develop",
-            ],
-        )
-        self.assertEqual(steps[1].argv[-1], "/out/android/develop-apk.apk")
-        steps = cd_app.plan_platform(cfg(sideload_apk=True), EAS, "ios", H, [])
-        self.assertEqual(names(steps), ["build develop", "upload develop"])
+        steps = cd_app.plan_platform(cfg(sideload_apk=True), EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build develop", "build develop-apk"])
+        self.assertEqual(steps[2].argv[-1], "/out/android/develop-apk.apk")
+        steps = cd_app.plan_platform(cfg(sideload_apk=True), EAS, "ios")
+        self.assertEqual(names(steps), ["ota", "build develop"])
 
     def test_master_submits_both_stores_and_sends_installable_builds_to_firebase(self):
         c = cfg(
@@ -300,7 +250,7 @@ class PlanTest(unittest.TestCase):
             firebase_groups="qa",
             sideload_apk=True,
         )
-        steps = cd_app.plan_platform(c, EAS, "android", H, [build()])
+        steps = cd_app.plan_platform(c, EAS, "android")
         self.assertEqual(
             names(steps),
             [
@@ -309,7 +259,6 @@ class PlanTest(unittest.TestCase):
                 "build master-apk",
                 "firebase master-apk",
                 "submit",
-                "upload master",
             ],
         )
         self.assertEqual(
@@ -329,25 +278,18 @@ class PlanTest(unittest.TestCase):
                 "--non-interactive",
             ],
         )
-        steps = cd_app.plan_platform(c, EAS, "ios", H, [])
-        self.assertEqual(
-            names(steps), ["build master", "note", "submit", "upload master"]
-        )
-        self.assertIn("store-signed", steps[1].note)
+        steps = cd_app.plan_platform(c, EAS, "ios")
+        self.assertEqual(names(steps), ["ota", "build master", "note", "submit"])
+        self.assertIn("store-signed", steps[2].note)
 
     def test_master_android_aab_still_sends_an_apk_to_firebase(self):
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
-        steps = cd_app.plan_platform(c, EAS, "android", H, [])
+        steps = cd_app.plan_platform(c, EAS, "android")
         self.assertEqual(
             names(steps),
-            [
-                "build master",
-                "build master-apk",
-                "firebase master-apk",
-                "upload master",
-            ],
+            ["ota", "build master", "build master-apk", "firebase master-apk"],
         )
-        self.assertEqual(steps[2].argv[6], "/out/android/master-apk.apk")
+        self.assertEqual(steps[3].argv[6], "/out/android/master-apk.apk")
 
     def test_master_internal_profile_is_preferred_over_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -357,72 +299,46 @@ class PlanTest(unittest.TestCase):
             "android": {"buildType": "apk"},
         }
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
-        steps = cd_app.plan_platform(c, eas, "android", H, [])
+        steps = cd_app.plan_platform(c, eas, "android")
         self.assertEqual(
             names(steps),
             [
+                "ota",
                 "build master",
                 "build master-internal",
                 "firebase master-internal",
-                "upload master",
             ],
         )
-        self.assertEqual(steps[2].argv[6], "/out/android/master-internal.apk")
+        self.assertEqual(steps[3].argv[6], "/out/android/master-internal.apk")
 
     def test_internal_profile_must_build_an_apk(self):
         eas = json.loads(json.dumps(EAS))
         eas["build"]["master-internal"] = {"extends": "master"}
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
         with self.assertRaisesRegex(cd_app.AppError, "master-internal must set"):
-            cd_app.plan_platform(c, eas, "android", H, [])
+            cd_app.plan_platform(c, eas, "android")
 
     def test_master_android_aab_without_firebase_builds_no_apk(self):
         c = cfg(environment="master", message="v1.4.0")
-        steps = cd_app.plan_platform(c, EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build master", "upload master"])
+        steps = cd_app.plan_platform(c, EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build master"])
 
     def test_store_submit_on_develop_is_ignored(self):
-        steps = cd_app.plan_platform(cfg(store_submit=True), EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build develop", "note", "upload develop"])
-        self.assertIn("store_submit applies to master only", steps[1].note)
+        steps = cd_app.plan_platform(cfg(store_submit=True), EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build develop", "note"])
+        self.assertIn("store_submit applies to master only", steps[2].note)
 
     def test_firebase_without_app_id_is_a_note(self):
         c = cfg(firebase_groups="testers", firebase_app_ids={"android": "", "ios": ""})
-        steps = cd_app.plan_platform(c, EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build develop", "note", "upload develop"])
-        self.assertIn("FIREBASE_APP_ID_ANDROID", steps[1].note)
+        steps = cd_app.plan_platform(c, EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build develop", "note"])
+        self.assertIn("FIREBASE_APP_ID_ANDROID", steps[2].note)
 
-    def test_e2e_reuses_an_existing_test_build(self):
-        builds = [build(platform="IOS", url="https://expo.dev/a/app.tar.gz", sim=True)]
-        steps = cd_app.plan_platform(cfg(e2e=True), EAS, "ios", H, builds)
-        self.assertEqual(
-            names(steps),
-            ["ota", "build develop", "upload develop", "download e2e-develop"],
-        )
-        self.assertEqual(
-            steps[-1].argv,
-            [
-                "curl",
-                "-fsSL",
-                "--retry",
-                "3",
-                "-o",
-                "/out/ios/e2e/app.tar.gz",
-                "https://expo.dev/a/app.tar.gz",
-            ],
-        )
-
-    def test_e2e_builds_and_uploads_a_missing_test_build(self):
+    def test_e2e_without_a_run_apk_builds_the_test_build(self):
         steps = cd_app.plan_platform(
-            cfg(e2e=True, environment="master", message="v1.4.0"), EAS, "android", H, []
+            cfg(e2e=True, environment="master", message="v1.4.0"), EAS, "android"
         )
-        self.assertEqual(
-            names(steps),
-            ["build master", "upload master", "build e2e-master", "upload e2e-master"],
-        )
-        # The suite runs the local file; the upload only lets later e2e-only runs reuse
-        # the build, so an EAS quota or GraphQL failure must not fail the platform.
-        self.assertFalse(steps[3].fatal)
+        self.assertEqual(names(steps), ["ota", "build master", "build e2e-master"])
         self.assertEqual(
             steps[2].argv[-5:],
             [
@@ -435,10 +351,8 @@ class PlanTest(unittest.TestCase):
         )
 
     def test_e2e_reuses_main_apk_built_this_run(self):
-        steps = cd_app.plan_platform(cfg(e2e=True), EAS, "android", H, [])
-        self.assertEqual(
-            names(steps), ["build develop", "upload develop", "copy develop for e2e"]
-        )
+        steps = cd_app.plan_platform(cfg(e2e=True), EAS, "android")
+        self.assertEqual(names(steps), ["ota", "build develop", "copy develop for e2e"])
         self.assertEqual(
             steps[-1].argv,
             ["cp", "/out/android/develop.apk", "/out/android/e2e/app.apk"],
@@ -447,98 +361,50 @@ class PlanTest(unittest.TestCase):
 
     def test_e2e_reuses_sideload_apk(self):
         c = cfg(e2e=True, environment="master", message="v1.4.0", sideload_apk=True)
-        steps = cd_app.plan_platform(c, EAS, "android", H, [])
+        steps = cd_app.plan_platform(c, EAS, "android")
         self.assertEqual(
             names(steps),
-            [
-                "build master",
-                "build master-apk",
-                "upload master",
-                "copy master-apk for e2e",
-            ],
+            ["ota", "build master", "build master-apk", "copy master-apk for e2e"],
         )
         self.assertEqual(
             steps[-1].argv,
             ["cp", "/out/android/master-apk.apk", "/out/android/e2e/app.apk"],
         )
 
-    def test_e2e_without_release_still_builds(self):
-        steps = cd_app.plan_platform(cfg(app=False, e2e=True), EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build e2e-develop", "upload e2e-develop"])
+    def test_e2e_without_release_builds_the_test_build(self):
+        steps = cd_app.plan_platform(cfg(app=False, e2e=True), EAS, "android")
+        self.assertEqual(names(steps), ["build e2e-develop"])
 
-    def test_e2e_aab_without_sideload_still_downloads(self):
-        c = cfg(e2e=True, environment="master", message="v1.4.0")
-        steps = cd_app.plan_platform(c, EAS, "android", H, [build()])
-        self.assertEqual(
-            names(steps),
-            ["ota", "build master", "upload master", "download e2e-master"],
-        )
-
-    def test_e2e_ios_unchanged(self):
-        steps = cd_app.plan_platform(
-            cfg(e2e=True, sideload_apk=True), EAS, "ios", H, []
-        )
-        self.assertEqual(
-            names(steps),
-            [
-                "build develop",
-                "upload develop",
-                "build e2e-develop",
-                "upload e2e-develop",
-            ],
-        )
-
-    def test_e2e_only_skips_the_release(self):
-        steps = cd_app.plan_platform(
-            cfg(app=False, e2e=True), EAS, "android", H, [build()]
-        )
-        self.assertEqual(names(steps), ["download e2e-develop"])
+    def test_e2e_ios_builds_a_simulator_build(self):
+        steps = cd_app.plan_platform(cfg(e2e=True, sideload_apk=True), EAS, "ios")
+        self.assertEqual(names(steps), ["ota", "build develop", "build e2e-develop"])
+        self.assertEqual(steps[-1].output, "/out/ios/e2e/app.tar.gz")
 
     def test_platform_only_in_e2e_gets_only_the_test_build(self):
-        steps = cd_app.plan_platform(
-            cfg(platforms=["android"], e2e=True), EAS, "ios", H, []
-        )
-        self.assertEqual(names(steps), ["build e2e-develop", "upload e2e-develop"])
+        steps = cd_app.plan_platform(cfg(platforms=["android"], e2e=True), EAS, "ios")
+        self.assertEqual(names(steps), ["build e2e-develop"])
 
     def test_missing_e2e_profile_fails(self):
         eas = {"build": {"develop": {}}}
         with self.assertRaisesRegex(
             cd_app.AppError, "eas.json has no build profile e2e-develop"
         ):
-            cd_app.plan_platform(cfg(e2e=True), eas, "android", H, [])
+            cd_app.plan_platform(cfg(e2e=True), eas, "android")
 
     def test_run_apk_needs_no_e2e_profile(self):
         eas = {"build": {"develop": {"android": {"buildType": "apk"}}}}
-        steps = cd_app.plan_platform(cfg(e2e=True), eas, "android", H, [])
-        self.assertEqual(
-            names(steps), ["build develop", "upload develop", "copy develop for e2e"]
-        )
+        steps = cd_app.plan_platform(cfg(e2e=True), eas, "android")
+        self.assertEqual(names(steps), ["ota", "build develop", "copy develop for e2e"])
         self.assertEqual(steps[-1].output, "/out/android/e2e/app.apk")
-
-    def test_downloaded_build_needs_no_e2e_profile(self):
-        eas = {"build": {"develop": {}}}
-        steps = cd_app.plan_platform(
-            cfg(app=False, e2e=True), eas, "android", H, [build()]
-        )
-        self.assertEqual(names(steps), ["download e2e-develop"])
-        self.assertEqual(steps[-1].output, "/out/android/e2e/app.apk")
-
-    def test_downloaded_ios_build_needs_no_e2e_profile(self):
-        eas = {"build": {"develop": {}}}
-        sim = build(platform="IOS", url="https://expo.dev/a/b.tar.gz", sim=True)
-        steps = cd_app.plan_platform(cfg(app=False, e2e=True), eas, "ios", H, [sim])
-        self.assertEqual(names(steps), ["download e2e-develop"])
-        self.assertEqual(steps[-1].output, "/out/ios/e2e/app.tar.gz")
 
 
 class DryRunTest(unittest.TestCase):
-    """The CLI in --dry-run with fixture lookups prints the plan and runs nothing."""
+    """The CLI in --dry-run prints the plan and runs nothing."""
 
-    def run_cli(self, builds):
+    def run_cli(self, *extra):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "eas.json").write_text(json.dumps(EAS))
-            (root / "builds.json").write_text(json.dumps(builds))
             r = subprocess.run(
                 [
                     sys.executable,
@@ -559,10 +425,7 @@ class DryRunTest(unittest.TestCase):
                     "testers",
                     "--out",
                     str(root / "out"),
-                    "--fingerprint",
-                    "android=" + H,
-                    "--builds-json",
-                    "android=" + str(root / "builds.json"),
+                    *extra,
                 ],
                 cwd=root,
                 capture_output=True,
@@ -577,27 +440,22 @@ class DryRunTest(unittest.TestCase):
             )
             return r
 
-    def test_build_exists(self):
-        r = self.run_cli([build()])
+    def test_prints_the_ota_then_the_build(self):
+        r = self.run_cli()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("fingerprint develop " + H + " (given)", r.stdout)
-        self.assertIn(
-            "decision: a finished build of this fingerprint exists: OTA, then build",
-            r.stdout,
-        )
         self.assertIn("[dry run] doppler run -- eas update --channel develop", r.stdout)
-        self.assertIn("[dry run] cp ", r.stdout)
-        self.assertNotIn("curl -fsSL", r.stdout)
-
-    def test_no_build(self):
-        r = self.run_cli([])
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(
-            "decision: no finished build of this fingerprint: build only", r.stdout
+        self.assertLess(
+            r.stdout.index("eas update"), r.stdout.index("eas build --local")
         )
-        self.assertNotIn("eas update", r.stdout)
         self.assertIn("[dry run] cp ", r.stdout)
-        self.assertNotIn("--profile e2e-develop", r.stdout)
+        for absent in ("eas upload", "build:list", "fingerprint:generate", "curl"):
+            self.assertNotIn(absent, r.stdout)
+
+    def test_eas_upload_flag_still_parses(self):
+        """aramiclaw, starlog and giveandtake still pass eas_upload: false."""
+        r = self.run_cli("--eas-upload", "false")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("eas update", r.stdout)
 
 
 class FailureTest(unittest.TestCase):
@@ -606,51 +464,48 @@ class FailureTest(unittest.TestCase):
 
         def runner(step):
             calls.append(step.name)
-            return 1 if step.name == "build develop" and len(calls) == 1 else 0
+            return 1 if step.name == "build develop" and len(calls) == 2 else 0
 
-        c = cfg()
         failed = cd_app.run_platforms(
-            c,
+            cfg(),
             EAS,
             ["android", "ios"],
-            fingerprints=lambda p: (H, "other"),
-            list_builds=lambda p, h: [],
             runner=runner,
             log=lambda *_: None,
         )
         self.assertEqual(failed, ["android"])
-        self.assertEqual(calls, ["build develop", "build develop", "upload develop"])
+        self.assertEqual(calls, ["ota", "build develop", "ota", "build develop"])
 
     def run_android(self, runner, logs, pauses, c=None):
         return cd_app.run_platforms(
             c or cfg(),
             EAS,
             ["android"],
-            fingerprints=lambda p: (H, "other"),
-            list_builds=lambda p, h: [],
             runner=runner,
             log=logs.append,
             pause=pauses.append,
         )
 
-    def test_a_failed_upload_is_retried(self):
+    def test_a_failed_firebase_distribute_is_retried(self):
         calls, logs, pauses = [], [], []
 
         def runner(step):
             calls.append(step.name)
             return (
                 1
-                if step.name == "upload develop" and calls.count("upload develop") == 1
+                if step.name == "firebase develop"
+                and calls.count("firebase develop") == 1
                 else 0
             )
 
-        self.assertEqual(self.run_android(runner, logs, pauses), [])
+        c = cfg(firebase_groups="testers")
+        self.assertEqual(self.run_android(runner, logs, pauses, c), [])
         self.assertEqual(
-            calls[:3], ["build develop", "upload develop", "upload develop"]
+            calls, ["ota", "build develop", "firebase develop", "firebase develop"]
         )
         self.assertEqual(pauses, [cd_app.RETRY_PAUSE_SECONDS])
         self.assertTrue(
-            any("upload develop failed (exit 1), retrying" in line for line in logs)
+            any("firebase develop failed (exit 1), retrying" in line for line in logs)
         )
 
     def test_retries_are_bounded(self):
@@ -658,15 +513,11 @@ class FailureTest(unittest.TestCase):
 
         def runner(step):
             calls.append(step.name)
-            return 1 if step.name == "upload develop" else 0
+            return 1 if step.name == "firebase develop" else 0
 
         failed = self.run_android(runner, logs, pauses, cfg(firebase_groups="testers"))
-        self.assertEqual(failed, [])
-        self.assertEqual(calls.count("upload develop"), 1 + cd_app.NETWORK_RETRIES)
-        self.assertIn("firebase develop", calls)  # distribution ran before the upload
-        self.assertTrue(
-            any("upload develop failed" in l and "continuing" in l for l in logs)
-        )
+        self.assertEqual(failed, ["android"])
+        self.assertEqual(calls.count("firebase develop"), 1 + cd_app.NETWORK_RETRIES)
 
     def test_a_failed_build_is_not_retried(self):
         calls, logs, pauses = [], [], []
@@ -676,169 +527,35 @@ class FailureTest(unittest.TestCase):
             return 1 if step.name == "build develop" else 0
 
         self.assertEqual(self.run_android(runner, logs, pauses), ["android"])
-        self.assertEqual(calls, ["build develop"])
+        self.assertEqual(calls, ["ota", "build develop"])
         self.assertEqual(pauses, [])
 
-    def test_only_uploads_and_firebase_retry(self):
+    def test_only_firebase_retries(self):
         c = cfg(
             environment="master",
             store_submit=True,
             firebase_groups="qa",
             sideload_apk=True,
         )
-        steps = cd_app.plan_platform(c, EAS, "android", H, [build()])
+        steps = cd_app.plan_platform(c, EAS, "android")
         retried = {s.name for s in steps if s.retries}
-        self.assertEqual(
-            retried,
-            {s.name for s in steps if s.name.startswith(("upload ", "firebase "))},
-        )
-        self.assertTrue(any(n.startswith("upload ") for n in retried))
-        self.assertTrue(any(n.startswith("firebase ") for n in retried))
-        self.assertTrue(
-            all(
-                s.retries == 0
-                for s in steps
-                if s.name in ("ota", "submit") or s.name.startswith("build ")
-            )
-        )
-
-
-class SharedFingerprintTest(unittest.TestCase):
-    """R15: builds carry no environment, so develop and master must not share a fingerprint."""
-
-    def test_check_distinct(self):
-        cd_app.check_distinct(H, "f" * 40)
-        with self.assertRaisesRegex(
-            cd_app.AppError,
-            "develop and master share fingerprint "
-            + H
-            + ": builds can't be told apart",
-        ):
-            cd_app.check_distinct(H, H)
-
-    def test_equal_fingerprints_fail_the_platform_before_any_command(self):
-        calls, listed, logs = [], [], []
-        failed = cd_app.run_platforms(
-            cfg(e2e=True),
-            EAS,
-            ["android", "ios"],
-            fingerprints=lambda p: (H, H) if p == "android" else (H, "other"),
-            list_builds=lambda p, h: listed.append(p) or [build()],
-            runner=lambda step: calls.append(step.name) or 0,
-            log=logs.append,
-        )
-        self.assertEqual(failed, ["android"])
-        self.assertEqual(listed, ["ios"])
-        self.assertTrue(all(not n.startswith("ota") for n in calls))
-        self.assertEqual(
-            calls,
-            [
-                "build develop",
-                "upload develop",
-                "build e2e-develop",
-                "upload e2e-develop",
-            ],
-        )
-        self.assertIn(
-            "::error::android: develop and master share fingerprint "
-            + H
-            + ": builds can't be told apart",
-            logs,
-        )
-
-    def test_different_fingerprints_plan_normally(self):
-        calls = []
-        failed = cd_app.run_platforms(
-            cfg(),
-            EAS,
-            ["android"],
-            fingerprints=lambda p: (H, "other"),
-            list_builds=lambda p, h: [build()],
-            runner=lambda step: calls.append(step.name) or 0,
-            log=lambda *_: None,
-        )
-        self.assertEqual(failed, [])
-        self.assertEqual(calls, ["ota", "build develop", "upload develop"])
-
-    def run_cli(self, *extra):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            (root / "eas.json").write_text(json.dumps(EAS))
-            (root / "builds.json").write_text(json.dumps([build()]))
-            return subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "run",
-                    "--dry-run",
-                    "--environment",
-                    "develop",
-                    "--message",
-                    "1.4.0+0123456",
-                    "--platforms",
-                    "android",
-                    "--out",
-                    str(root / "out"),
-                    "--fingerprint",
-                    "android=" + H,
-                    "--builds-json",
-                    "android=" + str(root / "builds.json"),
-                    *extra,
-                ],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                env={"PATH": "/nonexistent"},
-            )
-
-    def test_dry_run_prints_both_hashes(self):
-        r = self.run_cli("--other-fingerprint", "android=" + "e" * 40)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("fingerprint develop " + H + " (given)", r.stdout)
-        self.assertIn("fingerprint master " + "e" * 40 + " (given)", r.stdout)
-        r = self.run_cli()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(
-            "[dry run] eas fingerprint:generate -p android -e master --json", r.stdout
-        )
-        self.assertIn(
-            "fingerprint master <fingerprint-android-master> (not computed: no EXPO_TOKEN)",
-            r.stdout,
-        )
-
-    def test_dry_run_with_equal_hashes_fails(self):
-        r = self.run_cli("--other-fingerprint", "android=" + H)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn(
-            "develop and master share fingerprint "
-            + H
-            + ": builds can't be told apart",
-            r.stdout,
-        )
-        self.assertNotIn("[dry run] doppler", r.stdout)
-        self.assertNotIn("build:list", r.stdout)
+        self.assertEqual(retried, {"firebase master-apk"})
 
 
 class ModesTest(unittest.TestCase):
-    """The app job's `modes` output carries each release platform's outcome."""
+    """The app job's `modes` output carries each release platform's mode."""
 
-    def run_modes(self, builds):
+    def test_every_release_platform_is_ota_and_build(self):
         modes = {}
         cd_app.run_platforms(
             cfg(),
             EAS,
             ["android", "ios"],
-            fingerprints=lambda p: (H, "other"),
-            list_builds=lambda p, h: builds if p == "android" else [],
             runner=lambda step: 0,
             log=lambda *_: None,
             modes=modes,
         )
-        return modes
-
-    def test_ota_then_build_or_build_only(self):
-        modes = self.run_modes([build()])
-        self.assertEqual(modes, {"android": "OTA + build", "ios": "build only"})
+        self.assertEqual(modes, {"android": "OTA + build", "ios": "OTA + build"})
 
     def test_e2e_only_platforms_have_no_mode(self):
         modes = {}
@@ -846,18 +563,16 @@ class ModesTest(unittest.TestCase):
             cfg(platforms=["android"], e2e=True),
             EAS,
             ["android", "ios"],
-            fingerprints=lambda p: (H, "other"),
-            list_builds=lambda p, h: [],
             runner=lambda step: 0,
             log=lambda *_: None,
             modes=modes,
         )
-        self.assertEqual(modes, {"android": "build only"})
+        self.assertEqual(modes, {"android": "OTA + build"})
 
     def test_format_modes(self):
         self.assertEqual(
-            cd_app.format_modes({"android": "OTA + build", "ios": "build only"}),
-            "android=OTA + build,ios=build only",
+            cd_app.format_modes({"android": "OTA + build", "ios": "OTA + build"}),
+            "android=OTA + build,ios=OTA + build",
         )
         self.assertEqual(cd_app.format_modes({}), "")
 
@@ -865,7 +580,6 @@ class ModesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "eas.json").write_text(json.dumps(EAS))
-            (root / "builds.json").write_text(json.dumps([build()]))
             out = root / "gh_output"
             r = subprocess.run(
                 [
@@ -881,10 +595,6 @@ class ModesTest(unittest.TestCase):
                     "android",
                     "--out",
                     str(root / "out"),
-                    "--fingerprint",
-                    "android=" + H,
-                    "--builds-json",
-                    "android=" + str(root / "builds.json"),
                 ],
                 cwd=root,
                 capture_output=True,
@@ -893,50 +603,6 @@ class ModesTest(unittest.TestCase):
             )
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("modes=android=OTA + build\n", out.read_text())
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class EasUploadOffTest(unittest.TestCase):
-    """eas_upload: false (aramiclaw): builds reach testers through Firebase only."""
-
-    def test_no_upload_step_on_any_path(self):
-        cases = [
-            cfg(),
-            cfg(e2e=True, environment="master", message="v1.4.0"),
-            cfg(firebase_groups="develop"),
-        ]
-        for c in cases:
-            c.eas_upload = False
-            for platform in ("android", "ios"):
-                with self.subTest(env=c.environment, platform=platform, e2e=c.e2e):
-                    steps = cd_app.plan_platform(c, EAS, platform, H, [])
-                    uploads = [s.name for s in steps if s.name.startswith("upload ")]
-                    self.assertEqual(uploads, [])
-                    self.assertTrue(any(s.name.startswith("build ") for s in steps))
-
-    def test_builds_still_run(self):
-        c = cfg(e2e=True, environment="master", message="v1.4.0")
-        c.eas_upload = False
-        steps = cd_app.plan_platform(c, EAS, "android", H, [])
-        self.assertEqual(names(steps), ["build master", "build e2e-master"])
-
-    def test_default_keeps_uploads(self):
-        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
-        self.assertIn("upload develop", names(steps))
-
-    def test_cli_accepts_the_flag(self):
-        import subprocess, sys as _sys
-
-        out = subprocess.run(
-            [_sys.executable, cd_app.__file__, "run", "--help"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        self.assertIn("--eas-upload", out)
 
 
 class FreshTmpdirTest(unittest.TestCase):
@@ -950,7 +616,7 @@ class FreshTmpdirTest(unittest.TestCase):
         for platform in ("android", "ios"):
             builds = [
                 s
-                for s in cd_app.plan_platform(c, EAS, platform, H, [])
+                for s in cd_app.plan_platform(c, EAS, platform)
                 if s.name.startswith("build ")
             ]
             self.assertTrue(builds)
@@ -986,7 +652,7 @@ class FreshTmpdirTest(unittest.TestCase):
             self.assertEqual(listing, "[]")
 
     def test_other_steps_keep_the_environment(self):
-        steps = cd_app.plan_platform(cfg(), EAS, "android", H, [])
+        steps = cd_app.plan_platform(cfg(), EAS, "android")
         self.assertTrue(
             all(not s.tmpdir for s in steps if not s.name.startswith("build "))
         )
@@ -1057,8 +723,6 @@ class VersionFloorRunTest(unittest.TestCase):
             c or cfg(environment="master", platforms=list(platforms)),
             EAS,
             list(platforms),
-            lambda p: ("a" * 40, "b" * 40),
-            lambda p, h: [],
             runner,
             log.append,
             android_floor=floor_fn,
@@ -1093,8 +757,6 @@ class VersionFloorRunTest(unittest.TestCase):
             cfg(environment="master", platforms=["android"]),
             EAS,
             ["android"],
-            lambda p: ("a" * 40, "b" * 40),
-            lambda p, h: [],
             lambda s: 0,
             lambda line: None,
         )
@@ -1134,12 +796,6 @@ class VersionFloorDryRunTest(unittest.TestCase):
                     "--dry-run",
                     "--eas-json",
                     str(eas),
-                    "--fingerprint",
-                    f"android={H}",
-                    "--other-fingerprint",
-                    f"android={'b' * 40}",
-                    "--builds-json",
-                    "android=/dev/null",
                 ],
                 capture_output=True,
                 check=False,
@@ -1288,11 +944,13 @@ class VersionFloorLivePathTest(unittest.TestCase):
             cfg(environment="master", platforms=["ios", "android"]),
             EAS,
             ["ios", "android"],
-            lambda p: ("a" * 40, "b" * 40),
-            lambda p, h: [],
             runner,
             log.append,
             android_floor=boom,
         )
         self.assertEqual(failed, ["android"])
         self.assertEqual(order.count("build master"), 1)  # iOS built, Android did not
+
+
+if __name__ == "__main__":
+    unittest.main()

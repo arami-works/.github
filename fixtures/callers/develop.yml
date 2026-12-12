@@ -24,7 +24,11 @@ on:
         type: boolean
         default: false
       e2e:
-        description: "Run e2e against the deployed app"
+        description: "Re-run e2e without deploying (app and web run it anyway)"
+        type: boolean
+        default: false
+      skip_e2e:
+        description: "Deploy without e2e (emergency only)"
         type: boolean
         default: false
 
@@ -58,5 +62,6 @@ jobs:
       web: ${{ inputs.web }}
       storybook: ${{ inputs.storybook }}
       e2e: ${{ inputs.e2e }}
+      skip_e2e: ${{ inputs.skip_e2e }}
       # platforms: android,ios # the default
       # firebase_groups: testers

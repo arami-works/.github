@@ -28,7 +28,10 @@ name: CD
 #                   (D45), so it runs with e2e alone too.
 #   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
 #   storybook       <storybook_build_command>, vercel deploy storybook-static.
-#   e2e             e2e-maestro.yml on the test builds; master runs only flows tagged smoke.
+#   e2e             e2e-maestro.yml after every publish (INF-2396): the app platforms on the
+#                   test builds when app ran, web on the deployed site (vars.WEB_URL) when web
+#                   ran. The e2e box alone re-tests both without publishing; skip_e2e turns it
+#                   off. master runs only flows tagged smoke.
 #
 # The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
 # at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
@@ -46,8 +49,8 @@ name: CD
 #   secrets  EXPO_TOKEN, DOPPLER_TOKEN, VERCEL_TOKEN, SUPABASE_ACCESS_TOKEN,
 #            SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF, ASC_API_KEY_P8, ASC_KEY_ID,
 #            ASC_ISSUER_ID, PLAY_SERVICE_ACCOUNT_JSON, FIREBASE_SERVICE_ACCOUNT_JSON,
-#            E2E_TEST_ACCOUNTS
-#   vars     VERCEL_ORG_ID, VERCEL_PROJECT_ID, STORYBOOK_VERCEL_PROJECT_ID,
+#            E2E_TEST_ACCOUNTS ({"android": ..., "ios": ..., "web": ...})
+#   vars     WEB_URL (the site e2e tests), VERCEL_ORG_ID, VERCEL_PROJECT_ID, STORYBOOK_VERCEL_PROJECT_ID,
 #            FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 #            APPLE_TEAM_ID, APPLE_TEAM_TYPE (optional, for EAS-managed iOS signing)
 #
@@ -127,10 +130,15 @@ on:
         type: string
         default: "npm run storybook:build"
       e2e:
+        description: "Run e2e without publishing (a re-test). Publishing app or web runs e2e anyway (INF-2396)"
+        type: boolean
+        default: false
+      skip_e2e:
+        description: "Publish without running e2e (an emergency release)"
         type: boolean
         default: false
       e2e_platforms:
-        description: "e2e platforms: android, ios, web (comma-separated). Empty uses `platforms`"
+        description: "e2e platforms: android, ios, web (comma-separated). Empty: the app platforms when app runs, web when web runs"
         type: string
         default: ""
       e2e_flows:
@@ -224,6 +232,8 @@ jobs:
       sha: ${{ steps.version.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
       message: ${{ steps.version.outputs.message }}
+      e2e: ${{ steps.e2e.outputs.run }}
+      e2e_platforms: ${{ steps.e2e.outputs.platforms }}
     steps:
       - name: Refuse expect_failure on a real run
         if: inputs.expect_failure != '' && !inputs.dry_run
@@ -275,6 +285,30 @@ jobs:
           python3 "$CD_SCRIPTS/cd_plan.py" validate --environment "$ENVIRONMENT" --tag "$TAG" \
             --ref "$REF" --fallback-sha "$FALLBACK_SHA" \
             "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
+
+      # INF-2396 D1: e2e follows what is published. app tests the app platforms, web tests the
+      # deployed site; the e2e box alone re-tests both without publishing; skip_e2e turns it
+      # off. e2e_platforms, when set, overrides the platform list.
+      - name: e2e targets
+        id: e2e
+        env:
+          APP: ${{ inputs.app }}
+          WEB: ${{ inputs.web }}
+          E2E: ${{ inputs.e2e }}
+          SKIP: ${{ inputs.skip_e2e }}
+          PLATFORMS: ${{ inputs.platforms }}
+          OVERRIDE: ${{ inputs.e2e_platforms }}
+        run: |
+          list=()
+          if [ "$APP" = "true" ] || [ "$E2E" = "true" ]; then list+=("$PLATFORMS"); fi
+          if [ "$WEB" = "true" ] || [ "$E2E" = "true" ]; then list+=(web); fi
+          platforms=$(IFS=,; echo "${list[*]}")
+          if [ -n "$OVERRIDE" ]; then platforms="$OVERRIDE"; fi
+          run=false
+          if [ "$SKIP" != "true" ] && [ -n "$platforms" ]; then run=true; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
+          echo "e2e: $run ($platforms)"
 
       # INF-2151 D9: the guards the develop button's `cut` job ran. CI on the commit is the
       # caller's own `ci` job, which `cd` needs.
@@ -385,7 +419,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           SHA: ${{ steps.version.outputs.sha }}
           VERSION: ${{ steps.version.outputs.version }}
-          REQUIRE_E2E: ${{ inputs.e2e }}
+          REQUIRE_E2E: ${{ steps.e2e.outputs.run }}
         run: |
           args=(--sha "$SHA" --version "$VERSION")
           if [ "$REQUIRE_E2E" = "true" ]; then args+=(--require-e2e); fi
@@ -433,9 +467,9 @@ jobs:
           APP: ${{ inputs.app }}
           WEB: ${{ inputs.web }}
           STORYBOOK: ${{ inputs.storybook }}
-          E2E: ${{ inputs.e2e }}
+          E2E: ${{ steps.e2e.outputs.run }}
           PLATFORMS: ${{ inputs.platforms }}
-          E2E_PLATFORMS: ${{ (inputs.e2e_platforms || inputs.platforms) }}
+          E2E_PLATFORMS: ${{ steps.e2e.outputs.platforms }}
         run: |
           mode=""
           if [ "$DRY_RUN" = "true" ]; then mode=" (dry run)"; fi
@@ -535,6 +569,8 @@ jobs:
     environment: ${{ needs.plan.outputs.environment }}
     outputs:
       modes: ${{ steps.run.outputs.modes }}
+      # The live site for an e2e re-test that deploys no web (the e2e box alone, INF-2396).
+      web_url: ${{ vars.WEB_URL }}
     defaults:
       run:
         working-directory: ${{ inputs.working_directory }}
@@ -737,8 +773,8 @@ jobs:
           MESSAGE: ${{ needs.plan.outputs.message }}
           PLATFORMS: ${{ inputs.platforms }}
           APP: ${{ inputs.app }}
-          E2E: ${{ inputs.e2e }}
-          E2E_PLATFORMS: ${{ (inputs.e2e_platforms || inputs.platforms) }}
+          E2E: ${{ needs.plan.outputs.e2e }}
+          E2E_PLATFORMS: ${{ needs.plan.outputs.e2e_platforms }}
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
@@ -775,7 +811,7 @@ jobs:
       # so a blip does not fail a finished build and force a ~40 min rebuild.
       - name: Upload Android test build
         id: e2e_upload_android
-        if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'android')
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'android')
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -800,7 +836,7 @@ jobs:
 
       - name: Upload iOS test build
         id: e2e_upload_ios
-        if: inputs.e2e && !inputs.dry_run && contains((inputs.e2e_platforms || inputs.platforms), 'ios')
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'ios')
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -851,6 +887,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ needs.plan.outputs.environment }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
     defaults:
       run:
         working-directory: ${{ inputs.working_directory }}
@@ -920,11 +958,15 @@ jobs:
 
       # Each environment has its own Vercel project, so every deploy is --prod. Without a
       # project ID vercel would link (or create) a project, so it is required.
+      # e2e tests the stable alias (vars.WEB_URL) rather than the per-deploy URL, which can sit
+      # behind Vercel deployment protection (INF-2396).
       - name: Deploy
+        id: deploy
         if: ${{ !inputs.dry_run }}
         env:
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          WEB_URL: ${{ vars.WEB_URL }}
         run: |
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
             echo "::error::web needs secret VERCEL_TOKEN and variables VERCEL_ORG_ID, VERCEL_PROJECT_ID in the $ENVIRONMENT environment"
@@ -933,6 +975,7 @@ jobs:
           url="$(npx --yes "$VERCEL_CLI" deploy "$OUTPUT_DIR" --prod --yes)"
           echo "Deployed $url"
           echo "- **web:** $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "url=${WEB_URL:-$url}" >> "$GITHUB_OUTPUT"
 
   storybook:
     name: storybook
@@ -997,12 +1040,13 @@ jobs:
   e2e:
     name: e2e
     needs: [plan, app, web]
-    if: ${{ !failure() && !cancelled() && inputs.e2e && !inputs.dry_run && needs.plan.outputs.environment != '' }}
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
-      platforms: ${{ (inputs.e2e_platforms || inputs.platforms) }}
+      platforms: ${{ needs.plan.outputs.e2e_platforms }}
       app-artifact: e2e-app
+      web-url: ${{ needs.web.outputs.url || needs.app.outputs.web_url }}
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}

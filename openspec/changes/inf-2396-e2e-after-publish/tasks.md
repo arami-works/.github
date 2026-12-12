@@ -4,6 +4,7 @@
 - [ ] 1.2 `cd.yml`: `skip_e2e`; `plan` outputs `e2e` and `e2e_platforms`; web job outputs its URL; e2e job passes `web-url`
 - [ ] 1.3 `cd.yml`: checklist and release gate read the computed `e2e`
 - [ ] 1.4 Caller templates: `skip_e2e` box, `e2e` described as "re-test without publishing"
+- [ ] 1.6 `e2e-maestro.yml`: web job runs Playwright (INF-2405, D6)
 - [ ] 1.5 Self-test and script tests pass; move the `v2` tag after merge
 
 ## 2. Apps

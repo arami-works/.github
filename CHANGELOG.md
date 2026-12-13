@@ -1,5 +1,11 @@
 # .github
 
+## 2.7.0
+
+### Minor Changes
+
+- [#284](https://github.com/arami-works/.github/pull/284) [`5ade949`](https://github.com/arami-works/.github/commit/5ade949f4c783f63aa97fab202b5f9f14787e1e9) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: every app run publishes the OTA update first; no build is uploaded to EAS and no build lookup runs. `eas_upload` is deprecated and ignored (INF-2403).
+
 ## 2.6.0
 
 ### Minor Changes

@@ -333,13 +333,14 @@ class PlanTest(unittest.TestCase):
                 "build master",
                 "build master-internal",
                 "firebase master-internal",
+                "submit asc key",
                 "submit",
             ],
         )
         self.assertNotIn("--refresh-ad-hoc-provisioning-profile", steps[1].argv)
         self.assertIn("--refresh-ad-hoc-provisioning-profile", steps[2].argv)
         self.assertEqual(steps[3].argv[6], "/out/ios/master-internal.ipa")
-        self.assertEqual(steps[4].argv[-2], "/out/ios/master.ipa")
+        self.assertEqual(steps[5].argv[-2], "/out/ios/master.ipa")
 
     def test_master_ios_without_firebase_builds_no_internal_ipa(self):
         eas = json.loads(json.dumps(EAS))
@@ -1014,6 +1015,87 @@ class VersionFloorLivePathTest(unittest.TestCase):
         )
         self.assertEqual(failed, ["android"])
         self.assertEqual(order.count("build master"), 1)  # iOS built, Android did not
+
+
+class SubmitAscKeyTest(unittest.TestCase):
+    """INF-2414: eas submit (iOS) reads the ASC key only from the submit profile."""
+
+    def test_ios_submit_fills_the_key_first_when_the_run_has_one(self):
+        c = cfg(environment="master", message="v1.4.0", store_submit=True, asc_key=True)
+        steps = cd_app.plan_platform(c, EAS, "ios")
+        self.assertEqual(names(steps)[-2:], ["submit asc key", "submit"])
+        argv = steps[-2].argv
+        i = argv.index("submit-asc-key")
+        self.assertEqual(argv[i : i + 3], ["submit-asc-key", "--environment", "master"])
+
+    def test_no_fill_without_a_key_or_on_android(self):
+        c = cfg(environment="master", message="v1.4.0", store_submit=True)
+        self.assertNotIn("submit asc key", names(cd_app.plan_platform(c, EAS, "ios")))
+        c = cfg(environment="master", message="v1.4.0", store_submit=True, asc_key=True)
+        self.assertNotIn(
+            "submit asc key", names(cd_app.plan_platform(c, EAS, "android"))
+        )
+
+    def test_fill_writes_the_three_fields(self):
+        eas = json.loads(json.dumps(EAS))
+        status = cd_app.fill_asc_key(eas, "master", "/tmp/k.p8", "KID", "ISS")
+        self.assertEqual(status, "filled")
+        self.assertEqual(
+            eas["submit"]["master"]["ios"],
+            {
+                "ascApiKeyPath": "/tmp/k.p8",
+                "ascApiKeyId": "KID",
+                "ascApiKeyIssuerId": "ISS",
+            },
+        )
+        self.assertEqual(
+            eas["submit"]["master"]["android"]["serviceAccountKeyPath"],
+            "./play-service-account.json",
+        )
+
+    def test_fill_keeps_a_key_the_profile_already_names(self):
+        eas = {"submit": {"master": {"ios": {"ascAppId": "1", "ascApiKeyId": "OWN"}}}}
+        self.assertEqual(cd_app.fill_asc_key(eas, "master", "/k", "KID", "ISS"), "kept")
+        self.assertEqual(eas["submit"]["master"]["ios"]["ascApiKeyId"], "OWN")
+
+    def test_fill_needs_a_path_and_key_id(self):
+        eas = {"submit": {"master": {"ios": {"ascAppId": "1"}}}}
+        self.assertEqual(
+            cd_app.fill_asc_key(eas, "master", "", "KID", "ISS"), "missing"
+        )
+        self.assertEqual(cd_app.fill_asc_key(eas, "master", "/k", "", "ISS"), "missing")
+        self.assertEqual(eas, {"submit": {"master": {"ios": {"ascAppId": "1"}}}})
+
+    def test_cli_rewrites_eas_json_from_the_environment(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "eas.json"
+            path.write_text(
+                json.dumps({"submit": {"master": {"ios": {"ascAppId": "1"}}}})
+            )
+            env = {
+                "EXPO_ASC_API_KEY_PATH": "/k.p8",
+                "EXPO_ASC_KEY_ID": "KID",
+                "EXPO_ASC_ISSUER_ID": "ISS",
+            }
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch("sys.stdout", new=io.StringIO()),
+            ):
+                rc = cd_app.main(
+                    [
+                        "submit-asc-key",
+                        "--environment",
+                        "master",
+                        "--eas-json",
+                        str(path),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            text = path.read_text()
+            self.assertTrue(text.endswith("}\n"))
+            ios = json.loads(text)["submit"]["master"]["ios"]
+            self.assertEqual(ios["ascApiKeyPath"], "/k.p8")
+            self.assertEqual(ios["ascAppId"], "1")
 
 
 if __name__ == "__main__":

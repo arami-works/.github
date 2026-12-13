@@ -1,0 +1,69 @@
+name: DB
+
+# The app's Supabase database on a fresh local instance (INF-2415): applies every migration,
+# lints the schema, runs the pgTAP tests in supabase/tests (RLS is the main privacy control)
+# and checks the generated types are current.
+#
+# Callers run it as job `db` in their `PR` workflow (fixtures/callers/pr.yml), so the check
+# is `db / supabase`. Always a GitHub-hosted runner: `supabase db start` needs Docker.
+
+on:
+  workflow_call:
+    inputs:
+      supabase_version:
+        description: "Pinned Supabase CLI version. `gen types` output can change between versions, so keep it on the one that wrote types_path."
+        required: false
+        type: string
+        default: "3.2.0"
+      lint:
+        description: "Run `supabase db lint --level warning --fail-on warning`."
+        required: false
+        type: boolean
+        default: true
+      types_path:
+        description: "Generated types file to compare with `supabase gen types typescript --schema public`. Empty skips the check."
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: "Directory holding supabase/."
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: ${{ inputs.supabase_version }}
+      # Database and Auth only (RLS tests use auth.users and auth.uid()); the mail container
+      # is left in since its name changed between CLI versions.
+      - name: Apply migrations
+        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postgres-meta
+      - name: Lint the schema
+        if: inputs.lint
+        run: supabase db lint --level warning --fail-on warning
+      - name: Run pgTAP tests
+        run: |
+          if [ -z "$(find supabase/tests -name '*.sql' 2>/dev/null)" ]; then
+            echo "::notice::No pgTAP tests in supabase/tests yet."
+            exit 0
+          fi
+          supabase test db
+      - name: Generated types are current
+        if: inputs.types_path != ''
+        env:
+          TYPES_PATH: ${{ inputs.types_path }}
+        run: |
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/database.types.ts"
+          diff -u "$TYPES_PATH" "$RUNNER_TEMP/database.types.ts"

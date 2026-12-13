@@ -54,7 +54,7 @@ from pathlib import Path
 EAS_ENVIRONMENT = {"develop": "preview", "master": "production"}
 FIREBASE_TOOLS = "firebase-tools@15.8.0"
 PLATFORMS = ("android", "ios")
-# Network-only steps that are safe to repeat (Firebase distribute) get this many
+# Network-only steps that are safe to repeat (OTA publish, Firebase distribute) get this many
 # retries, RETRY_PAUSE_SECONDS apart, so a blip does not throw away a 30-minute build.
 NETWORK_RETRIES = 2
 RETRY_PAUSE_SECONDS = 30
@@ -225,6 +225,11 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     cfg.message,
                     "--non-interactive",
                 ],
+                # A failed publish (a network blip on api.expo.dev) is retried, then only
+                # warns: the build and Firebase still go out, and the next run publishes
+                # again (INF-2403).
+                retries=NETWORK_RETRIES,
+                fatal=False,
             )
         )
         ext = artifact_ext(profile, platform)

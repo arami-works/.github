@@ -1,5 +1,15 @@
 # .github
 
+## 2.9.0
+
+### Minor Changes
+
+- [#300](https://github.com/arami-works/.github/pull/300) [`20c46a9`](https://github.com/arami-works/.github/commit/20c46a99b691cbe609e12a24af10797adb03fa3e) Thanks [@cheunjm](https://github.com/cheunjm)! - Add `db.yml` (check `db / supabase`: migrations, schema lint, pgTAP tests, generated types) and `stories.yml` (check `stories / vitest`: every Storybook story in headless Chromium), so every app runs the same database and story checks.
+
+### Patch Changes
+
+- [#298](https://github.com/arami-works/.github/pull/298) [`a105363`](https://github.com/arami-works/.github/commit/a105363aed08e824e90bc558ebf061de153ad487) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: the Android versionCode floor sets the floor on a new app whose remote counter does not exist yet, instead of failing (INF-2366).
+
 ## 2.8.2
 
 ### Patch Changes

@@ -21,9 +21,9 @@ name: CD
 #   backend         supabase link; migration list (remote-only history fails, D23); db push;
 #                   functions deploy.
 #   app             Doppler EXPO_PUBLIC_* -> the EAS environment, expo.version = version, then
-#                   scripts/cd_app.py per platform: fingerprint (develop and master must differ,
-#                   R15) -> OTA if a build of it exists -> eas build --local in a Studio slot
-#                   (D37) -> eas upload --fingerprint -> Firebase / store submit (D44). With e2e
+#                   scripts/cd_app.py per platform: OTA (every run; the fingerprint runtime
+#                   version keeps it to matching installs, INF-2403) -> eas build --local in a
+#                   Studio slot (D37) -> Firebase / store submit (D44). No eas upload. With e2e
 #                   it also provides the e2e-<env> test build as artifact e2e-app-<platform>
 #                   (D45), so it runs with e2e alone too.
 #   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
@@ -42,8 +42,7 @@ name: CD
 # result, and its own failure blocks nothing (R14). e2e runs only when app, and web if
 # ticked, succeeded.
 # dry_run (self-test): every job prints its commands and writes nothing (no deploy, build,
-# upload or sync); the e2e job is skipped. The app fingerprint and build lookup are read-only and
-# run when EXPO_TOKEN is set.
+# upload or sync); the e2e job is skipped.
 #
 # GitHub Environments develop and master hold the deploy values (D14, D22.4):
 #   secrets  EXPO_TOKEN, DOPPLER_TOKEN, VERCEL_TOKEN, SUPABASE_ACCESS_TOKEN,
@@ -95,7 +94,7 @@ on:
         type: boolean
         default: false
       eas_upload:
-        description: "Upload each build to EAS (eas upload --fingerprint). false: builds reach testers through Firebase only, and with no build on record a later run never sends an OTA update"
+        description: "Deprecated and ignored (INF-2403): no build is uploaded to EAS, and every app run publishes the OTA update"
         type: boolean
         default: true
       android_version_floor:
@@ -562,7 +561,7 @@ jobs:
   app:
     name: app
     needs: [plan, backend]
-    # Runs with e2e alone too: e2e needs the test build of the current fingerprint.
+    # Runs with e2e alone too: e2e needs this commit's test build.
     if: ${{ !failure() && !cancelled() && (inputs.app || inputs.e2e) && needs.plan.outputs.environment != '' }}
     runs-on: ${{ inputs.eas_runner }}
     timeout-minutes: 180
@@ -778,7 +777,6 @@ jobs:
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
-          EAS_UPLOAD: ${{ inputs.eas_upload }}
           ANDROID_VERSION_FLOOR: ${{ inputs.android_version_floor }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -788,7 +786,7 @@ jobs:
           done
           args=(run --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORMS"
             --app "$APP" --e2e "$E2E" --e2e-platforms "$E2E_PLATFORMS" --store-submit "$STORE_SUBMIT"
-            --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK" --eas-upload "$EAS_UPLOAD"
+            --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK"
             --android-version-floor "$ANDROID_VERSION_FLOOR"
             --out "$RUNNER_TEMP/cd-out")
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi

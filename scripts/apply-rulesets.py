@@ -8,7 +8,8 @@ Reads `[repos.<name>]` from secrets.manifest.toml, each under its `owner`
 satisfy them. Repository admins can bypass it only through a pull request (D22.5,
 INF-2373 D3), so nobody pushes to the default branch directly. An existing ruleset of
 that name is updated in place. It also turns on "Allow auto-merge", which the
-openwiki merge falls back to once the ruleset refuses a direct merge.
+openwiki merge falls back to once the ruleset refuses a direct merge, and
+"Automatically delete head branches", so merged branches never pile up (INF-2419).
 
     python3 scripts/apply-rulesets.py --repo design --dry-run   # print the payload
     python3 scripts/apply-rulesets.py --repo design
@@ -75,9 +76,10 @@ def gh_api(args: list[str], body: dict | None = None) -> str:
 def apply(owner: str, repo: str, body: dict) -> str:
     # openwiki-update.yml falls back to `gh pr merge --auto` once the ruleset
     # refuses its direct merge; that needs "Allow auto-merge" on the repo.
+    # Merged head branches are deleted by GitHub (INF-2419).
     gh_api(
         ["-X", "PATCH", f"repos/{owner}/{repo}", "--input", "-"],
-        {"allow_auto_merge": True},
+        {"allow_auto_merge": True, "delete_branch_on_merge": True},
     )
     existing = json.loads(gh_api([f"repos/{owner}/{repo}/rulesets"]) or "[]")
     match = next((r for r in existing if r.get("name") == RULESET_NAME), None)

@@ -296,3 +296,13 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: npm run check-openspec
+
+  auth-email:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/auth-email.yml
+    with:
+      environment: develop
+      dry_run: true
+      working_directory: fixtures/expo
+      scripts_ref: ${{ github.event.pull_request.head.sha }}

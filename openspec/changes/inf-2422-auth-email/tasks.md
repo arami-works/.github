@@ -1,9 +1,9 @@
 ## 1. Shared pipeline (.github)
 
-- [ ] 1.1 `templates/email/layout.html` and `copy.json`: six types, ko/en, code box, logo or wordmark
-- [ ] 1.2 `scripts/auth_email.py` `render` and `sync` (dry run, read-back check, no secret output) with `scripts/test_auth_email.py`
-- [ ] 1.3 Check on starlog develop: subject templating, user with metadata but no locale, `ko` user
-- [ ] 1.4 `cd.yml` backend step, `auth-email.yml`, `fixtures/callers/auth-email.yml`, `self.yml` dry-run case
+- [x] 1.1 `templates/email/layout.html` and `copy.json`: six types, ko/en, code box, logo or wordmark
+- [x] 1.2 `scripts/auth_email.py` `render` and `sync` (dry run, read-back check, no secret output) with `scripts/test_auth_email.py`
+- [ ] 1.3 (after 2.1) Check on starlog develop: subject templating, user with metadata but no locale, `ko` user
+- [x] 1.4 `cd.yml` backend step, `auth-email.yml`, `fixtures/callers/auth-email.yml`, `self.yml` dry-run case
 - [ ] 1.5 `secrets.manifest.toml` `RESEND_SMTP_KEY` x8, `CLAUDE.md`, changeset; merge, move `v2`
 
 ## 2. Develop rollout

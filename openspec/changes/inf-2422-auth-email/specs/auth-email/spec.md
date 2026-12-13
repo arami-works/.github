@@ -6,7 +6,11 @@
 - `mailer_subjects_<type>` and `mailer_templates_<type>_content`, for the six types `confirmation`, `invite`, `magic_link`, `recovery`, `email_change` and `reauthentication`;
 - `site_url`.
 
-It SHALL read secrets only from the environment (`SUPABASE_ACCESS_TOKEN`, `RESEND_SMTP_KEY`), never from argv, and SHALL never print a secret value. After the PATCH, it SHALL read the config back and fail if any field it sent differs.
+After the PATCH, it SHALL read the config back and fail if any field it sent differs.
+
+#### Scenario: Read-back mismatch
+- **WHEN** the config read back has a different sender name than the one sent
+- **THEN** the sync fails and names the field
 
 #### Scenario: Develop sync
 - **WHEN** the sync runs for `develop` with a valid `email.json`
@@ -19,6 +23,13 @@ It SHALL read secrets only from the environment (`SUPABASE_ACCESS_TOKEN`, `RESEN
 #### Scenario: Dry run
 - **WHEN** the sync runs with `--dry-run`
 - **THEN** it prints the field names it would send and makes no request that writes
+
+### Requirement: Secrets stay out of argv and output
+The sync SHALL read `SUPABASE_ACCESS_TOKEN` and `RESEND_SMTP_KEY` only from the environment, never from argv, and SHALL never print a secret value, in `render`, a dry run or a sync.
+
+#### Scenario: Render
+- **WHEN** `render` runs with `RESEND_SMTP_KEY` set
+- **THEN** the printed patch has no `smtp_pass`
 
 ### Requirement: Branded code emails
 Each of the six email types SHALL be rendered from `templates/email/layout.html` and the app's `supabase/email.json`. It SHALL carry `{{ .Token }}`, SHALL NOT contain `{{ .ConfirmationURL }}`, and SHALL show the app's logo, or else its name in the app's color.

@@ -1,5 +1,11 @@
 # .github
 
+## 2.8.1
+
+### Patch Changes
+
+- [#292](https://github.com/arami-works/.github/pull/292) [`97726a2`](https://github.com/arami-works/.github/commit/97726a2d3383a390b8af6d03ad8adc7f4809bdb6) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: the OTA publish retries twice and, if it still fails, only warns, so a flaky api.expo.dev call no longer stops the build and Firebase release (INF-2403).
+
 ## 2.8.0
 
 ### Minor Changes

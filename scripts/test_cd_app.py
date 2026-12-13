@@ -570,7 +570,7 @@ class FailureTest(unittest.TestCase):
         self.assertEqual(calls, ["ota", "build develop"])
         self.assertEqual(pauses, [])
 
-    def test_only_firebase_retries(self):
+    def test_only_the_ota_and_firebase_retry(self):
         c = cfg(
             environment="master",
             store_submit=True,
@@ -579,7 +579,31 @@ class FailureTest(unittest.TestCase):
         )
         steps = cd_app.plan_platform(c, EAS, "android")
         retried = {s.name for s in steps if s.retries}
-        self.assertEqual(retried, {"firebase master-apk"})
+        self.assertEqual(retried, {"ota", "firebase master-apk"})
+
+    def test_a_failed_ota_is_retried(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return 1 if step.name == "ota" and calls.count("ota") == 1 else 0
+
+        self.assertEqual(self.run_android(runner, logs, pauses), [])
+        self.assertEqual(calls, ["ota", "ota", "build develop"])
+        self.assertEqual(pauses, [cd_app.RETRY_PAUSE_SECONDS])
+
+    def test_an_ota_that_keeps_failing_only_warns_and_the_build_goes_on(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return 1 if step.name == "ota" else 0
+
+        c = cfg(firebase_groups="testers")
+        self.assertEqual(self.run_android(runner, logs, pauses, c), [])
+        self.assertEqual(calls.count("ota"), 1 + cd_app.NETWORK_RETRIES)
+        self.assertEqual(calls[-2:], ["build develop", "firebase develop"])
+        self.assertTrue(any("ota failed (exit 1); continuing" in line for line in logs))
 
 
 class ModesTest(unittest.TestCase):

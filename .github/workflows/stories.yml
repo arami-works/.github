@@ -1,0 +1,54 @@
+name: Stories
+
+# Renders every Storybook story and runs its play function in headless Chromium (INF-2415),
+# so a screen change that breaks a state or a flow fails the PR. The app supplies
+# `npm run test:stories` (vitest with @storybook/addon-vitest and the Playwright browser
+# provider; see vitest.config.ts in giveandtake).
+#
+# Callers run it as job `stories` in their `PR` workflow (fixtures/callers/pr.yml), so the
+# check is `stories / vitest`.
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        description: "Node.js version."
+        required: false
+        type: string
+        default: "24"
+      check_command:
+        description: "Runs before the tests, e.g. `npm run stories:check` (story tree matches the taxonomy). Empty skips it."
+        required: false
+        type: string
+        default: ""
+      test_command:
+        description: "Runs the story tests."
+        required: false
+        type: string
+        default: "npm run test:stories"
+
+permissions:
+  contents: read
+
+jobs:
+  vitest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: npm
+      - run: npm ci
+      - name: Check the story tree
+        if: inputs.check_command != ''
+        env:
+          CHECK_COMMAND: ${{ inputs.check_command }}
+        run: eval "$CHECK_COMMAND"
+      # The app's own Playwright, so the browser matches the version vitest drives.
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Story tests
+        env:
+          TEST_COMMAND: ${{ inputs.test_command }}
+        run: eval "$TEST_COMMAND"

@@ -1,5 +1,11 @@
 # .github
 
+## 2.8.2
+
+### Patch Changes
+
+- [#295](https://github.com/arami-works/.github/pull/295) [`5ebd220`](https://github.com/arami-works/.github/commit/5ebd22056b015731f73c92919f3c30b082932457) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: iOS store submit now uses the run's App Store Connect key, written into the submit profile before `eas submit`.
+
 ## 2.8.1
 
 ### Patch Changes

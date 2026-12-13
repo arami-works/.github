@@ -1,0 +1,100 @@
+name: E2E check
+
+# Fails an app PR that changes the app but not its e2e tests (INF-2412). Every app change
+# updates the Maestro flows (iOS and Android) and the Playwright specs (web) in the same PR,
+# so the suites that run after each publish (e2e-maestro.yml) cover what shipped.
+#
+# A PR that needs no new or changed e2e step says so in its body, with a reason:
+#
+#   e2e: none — <reason>          both platforms
+#   e2e-native: none — <reason>   Maestro only (iOS and Android)
+#   e2e-web: none — <reason>      Playwright only
+#
+# Callers run it from their own `E2E check` workflow (fixtures/callers/e2e-check.yml), not
+# from `PR`: it re-runs when the PR body is edited, and `PR` does not listen to `edited`.
+# The check is `e2e / check`. `changeset-release/*` and `dependabot/*` are exempt.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: "Runner label. Empty uses the calling repo's CI_RUNNER variable (e.g. mac-studio), then ubuntu-latest."
+        required: false
+        type: string
+        default: ""
+      source_paths:
+        description: "Extended regex for app files whose change needs an e2e update."
+        required: false
+        type: string
+        default: "^(app|src)/"
+      ignore_paths:
+        description: "Extended regex for files under source_paths that never need one (unit tests, stories, Storybook fixtures)."
+        required: false
+        type: string
+        default: '(\.test\.[jt]sx?$|\.stories\.[jt]sx?$|\.states\.[jt]sx?$|\.story\.[jt]sx?$|/__tests__/|/__mocks__/|^src/storybook/)'
+      native_paths:
+        description: "Extended regex for the Maestro flows (iOS and Android). Empty turns the native check off (an app with no flows yet)."
+        required: false
+        type: string
+        default: '^\.maestro/'
+      web_paths:
+        description: "Extended regex for the Playwright specs. Empty turns the web check off."
+        required: false
+        type: string
+        default: "^e2e/web/"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ !startsWith(github.head_ref, 'changeset-release/') && !startsWith(github.head_ref, 'dependabot/') }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Require e2e updates with app changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          SOURCE_PATHS: ${{ inputs.source_paths }}
+          IGNORE_PATHS: ${{ inputs.ignore_paths }}
+          NATIVE_PATHS: ${{ inputs.native_paths }}
+          WEB_PATHS: ${{ inputs.web_paths }}
+        run: |
+          # Diff against the PR's own base, so each stack layer carries its own e2e update.
+          git fetch --no-tags origin "$BASE_REF"
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
+
+          source=$(printf '%s\n' "$changed" | grep -E "$SOURCE_PATHS" | grep -Ev "$IGNORE_PATHS" || true)
+          if [ -z "$source" ]; then
+            echo "No app source changed; no e2e update needed."
+            exit 0
+          fi
+          echo "App files changed:"
+          printf '%s\n' "$source" | sed 's/^/  /'
+
+          # `e2e[-native|-web]: none — <reason>` at the start of a line; the reason is required.
+          waived() {
+            printf '%s\n' "$PR_BODY" | tr -d '\r' \
+              | grep -qiE "^[[:space:]>*-]*\`?e2e$1\`?:[[:space:]]*none[[:space:]]*(—|–|-|:)+[[:space:]]*[^[:space:]]"
+          }
+
+          fail=0
+          check() { # platform, path regex, waiver suffix, what to update
+            [ -n "$2" ] || { echo "$1: check off for this repo."; return; }
+            if printf '%s\n' "$changed" | grep -qE "$2"; then
+              echo "$1: updated."
+            elif waived "" || waived "$3"; then
+              echo "$1: no update, waived in the PR body."
+            else
+              echo "::error::$1: this PR changes the app but not $4. Add or update the steps that cover the change, or write 'e2e$3: none — <reason>' in the PR body."
+              fail=1
+            fi
+          }
+          check "iOS and Android (Maestro)" "$NATIVE_PATHS" "-native" "the Maestro flows ($NATIVE_PATHS)"
+          check "Web (Playwright)" "$WEB_PATHS" "-web" "the Playwright specs ($WEB_PATHS)"
+          exit "$fail"

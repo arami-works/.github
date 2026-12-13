@@ -11,8 +11,12 @@ on:
         description: "Deploy the Supabase backend"
         type: boolean
         default: false
-      app:
-        description: "Build and distribute the app (publishes an OTA update first)"
+      android:
+        description: "Build and distribute the Android app (publishes an OTA update first)"
+        type: boolean
+        default: false
+      ios:
+        description: "Build and distribute the iOS app (publishes an OTA update first)"
         type: boolean
         default: false
       web:
@@ -24,7 +28,7 @@ on:
         type: boolean
         default: false
       e2e:
-        description: "Re-run e2e without deploying (app and web run it anyway)"
+        description: "Re-run e2e without deploying (android, ios and web run it anyway)"
         type: boolean
         default: false
       skip_e2e:
@@ -58,10 +62,12 @@ jobs:
     with:
       environment: develop
       backend: ${{ inputs.backend }}
-      app: ${{ inputs.app }}
+      # One box per platform (INF-2411). With neither ticked the app job is off and the
+      # platforms value is unused.
+      app: ${{ inputs.android || inputs.ios }}
+      platforms: ${{ inputs.android && inputs.ios && 'android,ios' || inputs.ios && 'ios' || 'android' }}
       web: ${{ inputs.web }}
       storybook: ${{ inputs.storybook }}
       e2e: ${{ inputs.e2e }}
       skip_e2e: ${{ inputs.skip_e2e }}
-      # platforms: android,ios # the default
       # firebase_groups: testers

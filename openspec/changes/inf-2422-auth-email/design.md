@@ -88,7 +88,7 @@ Audit of the 8 projects (2026-12-13), with read-only GETs:
 - `logo_url` is optional. Without it, the header is the name in `color`.
 - An app with no web URL sets `site_url` to its scheme, for example `arami://`.
 
-**`templates/auth-email/`.**
+**`templates/email/`.**
 - `layout.html` is a single-column, inline-CSS layout with a header (logo or wordmark), a lead line, the code in a large box, a footer line, and the app name.
 - `copy.json` holds the default subject and lead per type and language.
 

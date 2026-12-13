@@ -21,7 +21,7 @@ It SHALL read secrets only from the environment (`SUPABASE_ACCESS_TOKEN`, `RESEN
 - **THEN** it prints the field names it would send and makes no request that writes
 
 ### Requirement: Branded code emails
-Each of the six email types SHALL be rendered from `templates/auth-email/layout.html` and the app's `supabase/email.json`. It SHALL carry `{{ .Token }}`, SHALL NOT contain `{{ .ConfirmationURL }}`, and SHALL show the app's logo, or else its name in the app's color.
+Each of the six email types SHALL be rendered from `templates/email/layout.html` and the app's `supabase/email.json`. It SHALL carry `{{ .Token }}`, SHALL NOT contain `{{ .ConfirmationURL }}`, and SHALL show the app's logo, or else its name in the app's color.
 
 #### Scenario: App without a logo
 - **WHEN** `email.json` has no `logo_url`

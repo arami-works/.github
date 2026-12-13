@@ -1,6 +1,6 @@
 ## 1. Shared pipeline (.github)
 
-- [ ] 1.1 `templates/auth-email/layout.html` and `copy.json`: six types, ko/en, code box, logo or wordmark
+- [ ] 1.1 `templates/email/layout.html` and `copy.json`: six types, ko/en, code box, logo or wordmark
 - [ ] 1.2 `scripts/auth_email.py` `render` and `sync` (dry run, read-back check, no secret output) with `scripts/test_auth_email.py`
 - [ ] 1.3 Check on starlog develop: subject templating, user with metadata but no locale, `ko` user
 - [ ] 1.4 `cd.yml` backend step, `auth-email.yml`, `fixtures/callers/auth-email.yml`, `self.yml` dry-run case

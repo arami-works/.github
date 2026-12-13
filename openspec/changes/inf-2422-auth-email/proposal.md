@@ -10,7 +10,7 @@ Every Supabase auth email should look like it comes from the app the user signed
 ## What Changes
 
 - New script `scripts/auth_email.py`:
-  - It renders the six Supabase auth emails from a shared layout in `templates/auth-email/` and the app's `supabase/email.json`.
+  - It renders the six Supabase auth emails from a shared layout in `templates/email/` and the app's `supabase/email.json`.
   - It PATCHes only the email fields and `site_url` of the project's auth config through the Supabase Management API.
 - `cd.yml`'s `backend` job runs that sync after `functions deploy` when the app has `supabase/email.json`.
 - New callable workflow `auth-email.yml` runs the same sync on its own from an app's "Auth email" button.
@@ -36,7 +36,7 @@ Every Supabase auth email should look like it comes from the app the user signed
 ## Impact
 
 - `.github`:
-  - New: `scripts/auth_email.py` and `scripts/test_auth_email.py`, `templates/auth-email/`, `.github/workflows/auth-email.yml`, and `fixtures/callers/auth-email.yml`.
+  - New: `scripts/auth_email.py` and `scripts/test_auth_email.py`, `templates/email/`, `.github/workflows/auth-email.yml`, and `fixtures/callers/auth-email.yml`.
   - Changed: `.github/workflows/cd.yml`, `secrets.manifest.toml` and `CLAUDE.md`.
 - App repos:
   - `supabase/email.json` in arami, aramiclaw, giveandtake and starlog.

@@ -110,12 +110,13 @@ class SyncSecretsTest(unittest.TestCase):
         )
 
     def test_real_manifest_names_live_repos(self) -> None:
-        # The org move renamed arami to aramiclaw and ui to design.
+        # The org move renamed the old arami to aramiclaw and ui to design. `arami` is
+        # now the new Arami app (INF-2366), a different repo.
         import tomllib
 
         manifest = SCRIPT.parent.parent / "secrets.manifest.toml"
         repos = tomllib.loads(manifest.read_text())["repos"]
-        self.assertNotIn("arami", repos)
+        self.assertIn("aramiclaw", repos)
         self.assertNotIn("ui", repos)
         for name, cfg in repos.items():
             self.assertIn(

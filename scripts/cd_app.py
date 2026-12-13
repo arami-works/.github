@@ -490,7 +490,12 @@ def make_android_floor(cfg: Config, eas: dict, dry_run: bool):
             out = subprocess.run(
                 get_argv, check=True, stdout=subprocess.PIPE, text=True
             ).stdout
-            return int(json.loads(out)["versionCode"])
+            data = json.loads(out)
+            if isinstance(data, dict) and "versionCode" not in data:
+                # A new app has no remote counter yet (`{}`): treat it as 0, so the
+                # floor is set.
+                return 0
+            return int(data["versionCode"])
         except subprocess.CalledProcessError as e:
             raise AppError(
                 f"`{shlex.join(get_argv)}` exited {e.returncode} (environment {env}): "

@@ -1,5 +1,11 @@
 # .github
 
+## 2.8.0
+
+### Minor Changes
+
+- [#288](https://github.com/arami-works/.github/pull/288) [`b3d052b`](https://github.com/arami-works/.github/commit/b3d052b0291f0d762c0321061b241d4b8c7e54de) Thanks [@cheunjm](https://github.com/cheunjm)! - Add `e2e-check.yml`: fails an app PR that changes `app/` or `src/` without updating its Maestro flows (iOS and Android) and Playwright specs (web), unless the PR body waives it with `e2e: none — <reason>`.
+
 ## 2.7.0
 
 ### Minor Changes

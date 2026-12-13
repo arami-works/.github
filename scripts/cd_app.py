@@ -6,6 +6,7 @@
                 [--store-submit false] [--firebase-groups ''] [--sideload-apk false]
                 [--out DIR] [--eas-json eas.json] [--dry-run] [--android-version-floor false]
   cd_app.py submit-key-path --environment master [--eas-json eas.json]
+  cd_app.py submit-asc-key --environment master [--eas-json eas.json]
 
 Per platform, in this order:
   1. with --app: publish the OTA (`doppler run -- eas update --channel <env> --environment
@@ -78,6 +79,7 @@ class Config:
     out: str
     asc_key: bool
     firebase_app_ids: dict = field(default_factory=dict)
+    eas_json: str = "eas.json"
 
 
 @dataclass
@@ -144,6 +146,32 @@ def submit_key_path(eas: dict, environment: str) -> str:
     return (
         ((eas.get("submit") or {}).get(environment) or {}).get("android") or {}
     ).get("serviceAccountKeyPath", "")
+
+
+def fill_asc_key(
+    eas: dict, environment: str, key_path: str, key_id: str, issuer_id: str
+) -> str:
+    """Write the run's App Store Connect key into submit.<env>.ios (INF-2414).
+
+    iOS `eas submit` reads the key only from the submit profile (or a key stored on EAS);
+    the EXPO_ASC_* variables cd.yml sets are never read there, so without this a
+    non-interactive submit fails with "App Store Connect API Keys cannot be set up".
+    Returns "filled", "kept" (the profile already names a key) or "missing" (no key).
+    """
+    submit = eas.setdefault("submit", {})
+    ios = (submit.get(environment) or {}).get("ios") or {}
+    if ios.get("ascApiKeyPath") or ios.get("ascApiKeyId"):
+        return "kept"
+    if not key_path or not key_id:
+        return "missing"
+    profile = submit.setdefault(environment, {})
+    profile["ios"] = {
+        **ios,
+        "ascApiKeyPath": key_path,
+        "ascApiKeyId": key_id,
+        **({"ascApiKeyIssuerId": issuer_id} if issuer_id else {}),
+    }
+    return "filled"
 
 
 def platform_order(platforms: list, e2e_platforms: list, e2e: bool) -> list:
@@ -330,6 +358,21 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
 
         if cfg.store_submit:
             if env == "master":
+                if platform == "ios" and cfg.asc_key:
+                    steps.append(
+                        Step(
+                            "submit asc key",
+                            [
+                                sys.executable,
+                                str(Path(__file__).resolve()),
+                                "submit-asc-key",
+                                "--environment",
+                                env,
+                                "--eas-json",
+                                cfg.eas_json,
+                            ],
+                        )
+                    )
                 steps.append(
                     Step(
                         "submit",
@@ -682,6 +725,9 @@ def main(argv: list) -> int:
     k = sub.add_parser("submit-key-path")
     k.add_argument("--environment", required=True)
     k.add_argument("--eas-json", default="eas.json")
+    a = sub.add_parser("submit-asc-key")
+    a.add_argument("--environment", required=True)
+    a.add_argument("--eas-json", default="eas.json")
     args = ap.parse_args(argv)
 
     try:
@@ -692,6 +738,29 @@ def main(argv: list) -> int:
 
     if args.cmd == "submit-key-path":
         print(submit_key_path(eas, args.environment))
+        return 0
+
+    if args.cmd == "submit-asc-key":
+        status = fill_asc_key(
+            eas,
+            args.environment,
+            os.environ.get("EXPO_ASC_API_KEY_PATH", ""),
+            os.environ.get("EXPO_ASC_KEY_ID", ""),
+            os.environ.get("EXPO_ASC_ISSUER_ID", ""),
+        )
+        if status == "filled":
+            Path(args.eas_json).write_text(
+                json.dumps(eas, indent=2, ensure_ascii=False) + "\n"
+            )
+            print(f"submit.{args.environment}.ios: App Store Connect key from this run")
+        elif status == "kept":
+            print(
+                f"submit.{args.environment}.ios already names an App Store Connect key"
+            )
+        else:
+            print(
+                "::warning::no EXPO_ASC_API_KEY_PATH and EXPO_ASC_KEY_ID; eas submit falls back to EAS credentials"
+            )
         return 0
 
     platforms = _csv(args.platforms)
@@ -711,6 +780,7 @@ def main(argv: list) -> int:
         sideload_apk=_bool(args.sideload_apk),
         out=args.out,
         asc_key=bool(os.environ.get("EXPO_ASC_API_KEY_PATH")),
+        eas_json=args.eas_json,
         firebase_app_ids={
             "android": os.environ.get("FIREBASE_APP_ID_ANDROID")
             or os.environ.get("FIREBASE_APP_ID", ""),

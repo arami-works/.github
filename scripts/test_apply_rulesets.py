@@ -75,15 +75,19 @@ class ApplyRulesetsTest(unittest.TestCase):
             c for c in self.calls() if "-X" in c["argv"] and "rulesets" in c["argv"][3]
         ]
 
-    def test_enables_auto_merge(self) -> None:
+    def test_enables_auto_merge_and_branch_delete(self) -> None:
         # openwiki-update.yml falls back to `gh pr merge --auto` once a ruleset
         # refuses its direct merge, which fails unless the repo allows auto-merge.
+        # Merged head branches are deleted, so they never pile up (INF-2419).
         result = self.run_apply("--repo", "ui")
         self.assertEqual(result.returncode, 0, result.stderr)
         patch = ["api", "-X", "PATCH", "repos/arami-works/ui"]
         patches = [c for c in self.calls() if c["argv"][:4] == patch]
         self.assertEqual(len(patches), 1)
-        self.assertEqual(json.loads(patches[0]["stdin"]), {"allow_auto_merge": True})
+        self.assertEqual(
+            json.loads(patches[0]["stdin"]),
+            {"allow_auto_merge": True, "delete_branch_on_merge": True},
+        )
 
     def test_payload_has_gate_changeset_and_extras(self) -> None:
         result = self.run_apply("--repo", "ui", "--dry-run")

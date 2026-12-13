@@ -13,6 +13,8 @@ name: E2E (Maestro)
 # iOS needs Xcode and Docker; hosted macOS has no Docker. On macOS the Android
 # job boots an arm64 emulator from a per-runner AVD that keeps a quick-boot
 # snapshot between runs; on a Linux `android-runner` it keeps the KVM path.
+# Before booting it, the Studio job looks for a real phone attached over adb and
+# runs on it when one is free (INF-2421).
 # Fork PRs never reach the Studio.
 #
 # A new push never cancels a running suite: the run finishes and only the newest
@@ -99,6 +101,10 @@ on:
       android-profile:
         type: string
         default: "pixel_6"
+      android-prefer-real-device:
+        description: "On the Studio, use a real phone attached over adb when one is free (INF-2421); with none free, boot the emulator. false always boots the emulator"
+        type: boolean
+        default: true
       ios-runtime:
         description: "Simulator runtime filter, e.g. iOS-17-0. Empty picks the newest iOS runtime"
         type: string
@@ -466,8 +472,65 @@ jobs:
       # snapshot and never save over it. When the emulator rejects the snapshot
       # (a new emulator or system image), this run cold-boots and the AVD is
       # rebuilt next time. Each job picks a free port, so repos share the host.
+      # A real phone attached over adb replaces the emulator (INF-2421). Phones
+      # are shared by every runner on the host, so a job claims one with a lock
+      # directory per serial; a phone that is busy, unauthorized or offline is
+      # skipped. With none free the job boots the emulator as before. A lock
+      # older than the job timeout belongs to a killed run and is cleared.
+      - name: Pick Android device
+        if: runner.os == 'macOS' && inputs.android-prefer-real-device
+        env:
+          LOCK_MAX_AGE_MIN: ${{ inputs.timeout-minutes }}
+        run: |
+          RUNNER_TRACKING_ID="" adb start-server
+          locks="$ANDROID_USER_HOME/locks"
+          mkdir -p "$locks"
+          # A for loop, not `while read`: adb shell would swallow the loop's stdin.
+          for serial in $(adb devices | awk 'NR > 1 && $1 != "" { print $1 }'); do
+            case "$serial" in emulator-*) continue ;; esac
+            state=$(adb -s "$serial" get-state 2> /dev/null || echo offline)
+            if [ "$state" != "device" ]; then
+              echo "Skipping $serial: adb state is $state"
+              continue
+            fi
+            lock="$locks/$serial.lock"
+            if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +$((LOCK_MAX_AGE_MIN + 15)))" ]; then
+              echo "Clearing a stale lock on $serial"
+              rm -f "$lock/owner"
+              rmdir "$lock" || true
+            fi
+            if ! mkdir "$lock" 2> /dev/null; then
+              echo "Skipping $serial: another job holds it ($(cat "$lock/owner" 2> /dev/null || echo unknown))"
+              continue
+            fi
+            echo "$GITHUB_REPOSITORY run $GITHUB_RUN_ID" > "$lock/owner"
+            if [ "$(adb -s "$serial" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != "1" ]; then
+              echo "Skipping $serial: not booted"
+              rm -f "$lock/owner"
+              rmdir "$lock"
+              continue
+            fi
+            # Wake the screen and drop a swipe lock. A PIN or pattern lock cannot
+            # be removed here and will block the flows.
+            adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
+            adb -s "$serial" shell wm dismiss-keyguard || true
+            adb -s "$serial" shell svc power stayon usb || true
+            model=$(adb -s "$serial" shell getprop ro.product.model | tr -d '\r')
+            echo "::notice::Using real phone $model ($serial)"
+            {
+              echo "E2E_DEVICE=$serial"
+              echo "ANDROID_SERIAL=$serial"
+              echo "E2E_REAL_DEVICE=1"
+              echo "E2E_PHONE_LOCK=$lock"
+            } >> "$GITHUB_ENV"
+            break
+          done
+          if ! grep -q '^E2E_REAL_DEVICE=1$' "$GITHUB_ENV"; then
+            echo "No free real phone; booting the emulator."
+          fi
+
       - name: Boot emulator
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && env.E2E_REAL_DEVICE != '1'
         env:
           API: ${{ inputs.android-api-level }}
           ARCH: ${{ inputs.android-arch || 'arm64-v8a' }}
@@ -563,7 +626,12 @@ jobs:
       # On Linux the install runs inside the emulator script above.
       - name: Install app
         if: runner.os == 'macOS' && inputs.app-artifact != ''
-        run: adb -s "$E2E_DEVICE" install -r "$E2E_APK"
+        run: |
+          # A phone keeps the previous run's app and data (and its signing key), so start clean.
+          if [ "${E2E_REAL_DEVICE:-}" = "1" ]; then
+            adb -s "$E2E_DEVICE" uninstall "$MAESTRO_APP_ID" > /dev/null 2>&1 || true
+          fi
+          adb -s "$E2E_DEVICE" install -r "$E2E_APK"
 
       # Maestro reads ~/.android from the JVM's user.home; point it at the
       # job's Android state, not the host's ~/.android.
@@ -597,6 +665,16 @@ jobs:
             rm -rf "$ANDROID_AVD_HOME/$E2E_AVD.avd" "$ANDROID_AVD_HOME/$E2E_AVD.ini"
             echo "Removed $E2E_AVD; the next run rebuilds it and its snapshot."
           fi
+
+      # Leave the phone as found and free it for the next job.
+      - name: Release phone
+        if: always() && env.E2E_PHONE_LOCK != ''
+        run: |
+          if [ -n "${MAESTRO_APP_ID:-}" ]; then
+            adb -s "$E2E_DEVICE" uninstall "$MAESTRO_APP_ID" > /dev/null 2>&1 || true
+          fi
+          rm -f "$E2E_PHONE_LOCK/owner"
+          rmdir "$E2E_PHONE_LOCK" || true
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''

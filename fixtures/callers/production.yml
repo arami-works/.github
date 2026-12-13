@@ -12,8 +12,12 @@ on:
         description: "Deploy the Supabase backend"
         type: boolean
         default: false
-      app:
-        description: "Build, distribute and submit the app"
+      android:
+        description: "Build, distribute and submit the Android app"
+        type: boolean
+        default: false
+      ios:
+        description: "Build, distribute and submit the iOS app"
         type: boolean
         default: false
       web:
@@ -25,7 +29,7 @@ on:
         type: boolean
         default: false
       e2e:
-        description: "Re-run the smoke flows without deploying (app and web run them anyway)"
+        description: "Re-run the smoke flows without deploying (android, ios and web run them anyway)"
         type: boolean
         default: false
       skip_e2e:
@@ -51,7 +55,10 @@ jobs:
     with:
       environment: master
       backend: ${{ inputs.backend }}
-      app: ${{ inputs.app }}
+      # One box per platform (INF-2411). With neither ticked the app job is off and the
+      # platforms value is unused.
+      app: ${{ inputs.android || inputs.ios }}
+      platforms: ${{ inputs.android && inputs.ios && 'android,ios' || inputs.ios && 'ios' || 'android' }}
       web: ${{ inputs.web }}
       storybook: ${{ inputs.storybook }}
       e2e: ${{ inputs.e2e }}

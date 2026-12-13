@@ -915,7 +915,8 @@ class VersionFloorLivePathTest(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 0, stdout=EXPO_CONFIG)
             if eas_code:
                 raise subprocess.CalledProcessError(eas_code, argv)
-            out = json.dumps({"versionCode": gets.pop(0)})
+            value = gets.pop(0)
+            out = "{}" if value is None else json.dumps({"versionCode": value})
             return subprocess.CompletedProcess(argv, 0, stdout=out)
 
         def fake_urlopen(req, timeout=None):
@@ -967,6 +968,15 @@ class VersionFloorLivePathTest(unittest.TestCase):
         # "1005002" (a string) and 1005002 (an int) both parse; at or above the floor: no POST
         self.assertEqual(self.run_floor([1_005_002]), [])
         self.assertEqual(self.run_floor(["1005002"]), [])
+
+    def test_a_new_app_without_a_counter_gets_the_floor(self):
+        # A new app's `eas build:version:get` prints `{}`: no counter yet, so set the floor.
+        reqs = self.run_floor([None, 1_005_000])
+        self.assertEqual(len(reqs), 1)
+        body = json.loads(reqs[0].data)
+        self.assertEqual(
+            body["variables"]["appVersionInput"]["buildVersion"], "1005000"
+        )
 
     def test_graphql_errors_are_an_app_error(self):
         with self.assertRaisesRegex(cd_app.AppError, "rejected.*boom"):

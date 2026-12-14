@@ -51,6 +51,8 @@ name: CD
 #            ASC_ISSUER_ID, PLAY_SERVICE_ACCOUNT_JSON, FIREBASE_SERVICE_ACCOUNT_JSON,
 #            E2E_TEST_ACCOUNTS ({"android": ..., "ios": ..., "web": ...}),
 #            RESEND_SMTP_KEY (the project's Resend key, for the auth email sync)
+#            SENTRY_AUTH_TOKEN (optional, org-level: source maps to Sentry, INF-2430; uploads
+#            run only when the app depends on @sentry/react-native)
 #   vars     WEB_URL (the site e2e tests), VERCEL_ORG_ID, VERCEL_PROJECT_ID, STORYBOOK_VERCEL_PROJECT_ID,
 #            FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 #            APPLE_TEAM_ID, APPLE_TEAM_TYPE (optional, for EAS-managed iOS signing)
@@ -116,7 +118,7 @@ on:
         default: false
       web_build_command:
         type: string
-        default: "npx expo export --platform web"
+        default: "npx expo export --platform web --source-maps"
       web_postbuild_command:
         description: "Runs after the build, before the deploy (arami: scripts/web-postbuild.sh)"
         type: string
@@ -198,6 +200,8 @@ on:
       E2E_TEST_ACCOUNTS:
         required: false
       RESEND_SMTP_KEY:
+        required: false
+      SENTRY_AUTH_TOKEN:
         required: false
     outputs:
       environment:
@@ -783,6 +787,8 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          # OTA maps (cd_app.py) and native maps (the Sentry plugin in eas build), INF-2430
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           EXPO_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -974,6 +980,26 @@ jobs:
       - name: Post-build
         if: ${{ !inputs.dry_run && inputs.web_postbuild_command != '' }}
         run: bash -euo pipefail -c "$POSTBUILD_COMMAND"
+
+      # Source maps go to Sentry, never to the public site (INF-2430). Skipped when the app
+      # does not use Sentry or the org token is missing; a failed upload only warns.
+      - name: Sentry source maps
+        if: ${{ !inputs.dry_run }}
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ -n "$SENTRY_AUTH_TOKEN" ] && node -e 'process.exit(require("./package.json").dependencies?.["@sentry/react-native"] ? 0 : 1)'; then
+            if doppler run -- npx --yes @sentry/cli@4 sourcemaps inject "$OUTPUT_DIR" \
+              && doppler run -- npx --yes @sentry/cli@4 sourcemaps upload "$OUTPUT_DIR"; then
+              echo "Sentry: web source maps uploaded"
+            else
+              echo "::warning::Sentry source map upload failed; web stack traces of this deploy stay minified"
+            fi
+          else
+            echo "::notice::Sentry source map upload skipped (no SENTRY_AUTH_TOKEN or no @sentry/react-native)"
+          fi
+          find "$OUTPUT_DIR" -name '*.map' -delete
 
       # Each environment has its own Vercel project, so every deploy is --prod. Without a
       # project ID vercel would link (or create) a project, so it is required.

@@ -12,7 +12,8 @@ Per platform, in this order:
   1. with --app: publish the OTA (`doppler run -- eas update --channel <env> --environment
      preview|production`). Apps use the fingerprint runtime version, so an update reaches
      only installs whose native side matches this commit; with none it reaches nobody
-     (INF-2403). Then `eas build --local` (profile <env>); with --sideload-apk on Android
+     (INF-2403); when the app uses Sentry and SENTRY_AUTH_TOKEN is set, its source maps
+     are uploaded right after (INF-2430). Then `eas build --local` (profile <env>); with --sideload-apk on Android
      also profile <env>-internal, or the legacy <env>-apk (also built when --firebase-groups
      is set and <env> is an AAB: Firebase only ever gets an APK, the AAB only the store);
      on iOS, when <env> is store-signed and --firebase-groups is set, the ad hoc
@@ -80,6 +81,9 @@ class Config:
     asc_key: bool
     firebase_app_ids: dict = field(default_factory=dict)
     eas_json: str = "eas.json"
+    sentry: bool = (
+        False  # upload OTA source maps to Sentry after each publish (INF-2430)
+    )
 
 
 @dataclass
@@ -221,6 +225,32 @@ def _build(
     )
 
 
+def sentry_enabled(app_dir: str, env) -> bool:
+    """True when the app depends on @sentry/react-native and a Sentry token is set (INF-2430).
+
+    An app without Sentry (the template, a new app) or a run without the org token skips the
+    upload rather than failing the release.
+    """
+    if not env.get("SENTRY_AUTH_TOKEN"):
+        return False
+    try:
+        pkg = json.loads(Path(app_dir, "package.json").read_text())
+    except (OSError, ValueError):
+        return False
+    deps = pkg.get("dependencies") if isinstance(pkg, dict) else None
+    return isinstance(deps, dict) and "@sentry/react-native" in deps
+
+
+def sentry_build_env(enabled: bool) -> dict:
+    """Env for `eas build --local`: the Sentry plugin's native upload (Xcode/Gradle) exits
+    non-zero on failure unless allowed, and is switched off where Sentry is not set up
+    (INF-2430), so a Sentry outage or a missing project never fails a release."""
+    env = {"SENTRY_ALLOW_FAILURE": "true"}
+    if not enabled:
+        env["SENTRY_DISABLE_AUTO_UPLOAD"] = "true"
+    return env
+
+
 def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
     env = cfg.environment
     out = f"{cfg.out}/{platform}"
@@ -260,6 +290,25 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                 fatal=False,
             )
         )
+        if cfg.sentry:
+            # `eas update` leaves the exported bundle and its maps in dist/. Like the OTA,
+            # a failed upload only warns: stack traces of this update stay minified.
+            steps.append(
+                Step(
+                    "sourcemaps",
+                    [
+                        "doppler",
+                        "run",
+                        "--",
+                        "npx",
+                        "--yes",
+                        "@sentry/expo-upload-sourcemaps",
+                        "dist",
+                    ],
+                    retries=NETWORK_RETRIES,
+                    fatal=False,
+                )
+            )
         ext = artifact_ext(profile, platform)
         main = f"{out}/{env}.{ext}"
         steps.append(_build(env, profile, platform, main, cfg.asc_key))
@@ -786,12 +835,14 @@ def main(argv: list) -> int:
         out=args.out,
         asc_key=bool(os.environ.get("EXPO_ASC_API_KEY_PATH")),
         eas_json=args.eas_json,
+        sentry=sentry_enabled(".", os.environ),
         firebase_app_ids={
             "android": os.environ.get("FIREBASE_APP_ID_ANDROID")
             or os.environ.get("FIREBASE_APP_ID", ""),
             "ios": os.environ.get("FIREBASE_APP_ID_IOS", ""),
         },
     )
+    os.environ.update(sentry_build_env(cfg.sentry))
     order = platform_order(cfg.platforms, cfg.e2e_platforms, cfg.e2e)
     print(
         f"app step: environment {cfg.environment}, platforms {' '.join(order) or 'none'}, "

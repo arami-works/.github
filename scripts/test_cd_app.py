@@ -1108,5 +1108,86 @@ class SubmitAscKeyTest(unittest.TestCase):
             self.assertEqual(ios["ascAppId"], "1")
 
 
+class SentryTest(unittest.TestCase):
+    """INF-2430: OTA source maps go to Sentry when the app uses it and the token is set."""
+
+    UPLOAD = (
+        "doppler",
+        "run",
+        "--",
+        "npx",
+        "--yes",
+        "@sentry/expo-upload-sourcemaps",
+        "dist",
+    )
+
+    def app_dir(self, deps):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        Path(tmp.name, "package.json").write_text(json.dumps({"dependencies": deps}))
+        return tmp.name
+
+    def test_enabled_needs_the_token_and_the_dependency(self):
+        with_sentry = self.app_dir({"@sentry/react-native": "~8.39.0"})
+        without = self.app_dir({"expo": "~57.0.0"})
+        token = {"SENTRY_AUTH_TOKEN": "t"}
+        self.assertTrue(cd_app.sentry_enabled(with_sentry, token))
+        self.assertFalse(cd_app.sentry_enabled(with_sentry, {}))
+        self.assertFalse(cd_app.sentry_enabled(with_sentry, {"SENTRY_AUTH_TOKEN": ""}))
+        self.assertFalse(cd_app.sentry_enabled(without, token))
+
+    def test_enabled_is_false_without_a_readable_package_json(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.assertFalse(cd_app.sentry_enabled(tmp.name, {"SENTRY_AUTH_TOKEN": "t"}))
+        Path(tmp.name, "package.json").write_text("{not json")
+        self.assertFalse(cd_app.sentry_enabled(tmp.name, {"SENTRY_AUTH_TOKEN": "t"}))
+
+    def test_uploads_right_after_each_ota(self):
+        steps = cd_app.plan_platform(cfg(sentry=True), EAS, "ios")
+        self.assertEqual(names(steps)[:3], ["ota", "sourcemaps", "build develop"])
+        upload = steps[1]
+        self.assertEqual(upload.argv, list(self.UPLOAD))
+        self.assertFalse(upload.fatal)
+        self.assertEqual(upload.retries, cd_app.NETWORK_RETRIES)
+
+    def test_a_failed_native_upload_never_fails_the_build(self):
+        """The Sentry plugin's Xcode/Gradle upload exits non-zero on failure unless allowed."""
+        self.assertEqual(
+            cd_app.sentry_build_env(True), {"SENTRY_ALLOW_FAILURE": "true"}
+        )
+
+    def test_native_upload_is_off_when_sentry_is_not_set_up(self):
+        self.assertEqual(
+            cd_app.sentry_build_env(False),
+            {"SENTRY_ALLOW_FAILURE": "true", "SENTRY_DISABLE_AUTO_UPLOAD": "true"},
+        )
+
+    def test_no_upload_without_sentry(self):
+        steps = cd_app.plan_platform(cfg(), EAS, "android")
+        self.assertNotIn("sourcemaps", names(steps))
+
+    def test_a_failed_upload_only_warns_and_the_build_goes_on(self):
+        calls, logs, pauses = [], [], []
+
+        def runner(step):
+            calls.append(step.name)
+            return 1 if step.name == "sourcemaps" else 0
+
+        failed = cd_app.run_platforms(
+            cfg(sentry=True),
+            EAS,
+            ["android"],
+            runner=runner,
+            log=logs.append,
+            pause=pauses.append,
+        )
+        self.assertEqual(failed, [])
+        self.assertEqual(
+            calls,
+            ["ota", "sourcemaps", "sourcemaps", "sourcemaps", "build develop"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

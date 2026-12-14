@@ -1,5 +1,11 @@
 # .github
 
+## 2.10.1
+
+### Patch Changes
+
+- [#307](https://github.com/arami-works/.github/pull/307) [`89a28bf`](https://github.com/arami-works/.github/commit/89a28bf79bf40472ddb97876f02b68cf29f35459) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro: restart System UI when its "isn't responding" dialog covers the app on a macOS emulator.
+
 ## 2.10.0
 
 ### Minor Changes

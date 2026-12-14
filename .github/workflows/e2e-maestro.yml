@@ -619,6 +619,20 @@ jobs:
           done
           adb -s "$serial" shell settings put global hide_error_dialogs 1
           adb -s "$serial" shell pm disable-user --user 0 com.android.quicksearchbox > /dev/null 2>&1 || true
+          # hide_error_dialogs does not hide a System UI ANR ("System UI isn't
+          # responding"), which covers the app. Watch for it while the device
+          # settles; restart System UI when it shows, so no stale dialog remains.
+          for _ in $(seq 1 12); do
+            focus="$(adb -s "$serial" shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus || true)"
+            if printf '%s' "$focus" | grep -qi "not responding"; then
+              echo "::warning::A system ANR dialog is up ($focus); restarting System UI."
+              adb -s "$serial" shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
+              adb -s "$serial" shell am crash com.android.systemui > /dev/null 2>&1 || true
+              sleep 10
+              continue
+            fi
+            sleep 5
+          done
           # ANDROID_SERIAL points a bare `adb` at this emulator when another
           # job's emulator is also running.
           { echo "E2E_DEVICE=$serial"; echo "ANDROID_SERIAL=$serial"; } >> "$GITHUB_ENV"

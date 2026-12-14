@@ -17,11 +17,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       preset: shell
-      test_command: >-
-        python3 -m unittest scripts/test_studio_lock.py scripts/test_release_gate.py
-        scripts/test_contract_check.py scripts/test_sync_app_json.py
-        scripts/test_cd_plan.py scripts/test_cd_app.py scripts/test_sync_agent_rules.py
-        scripts/test_update_policy.py scripts/test_e2e_check.py
+      # Discovery, not a list: a new scripts/test_*.py runs without editing this file
+      # (a hand-kept list had left five of them out, INF-2424).
+      test_command: python3 -m unittest discover -s scripts -p 'test_*.py'
       # Pinned: @latest lets a new release change what blocks every PR.
       lint_command: >-
         go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 &&

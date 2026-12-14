@@ -42,7 +42,7 @@ class RenderTest(unittest.TestCase):
         body = auth_email.build_patch(config(), "develop", "key")[
             "mailer_templates_magic_link_content"
         ]
-        self.assertTrue(body.startswith('{{ if eq (printf "%v" .Data.locale) "ko" }}'))
+        self.assertTrue(body.startswith(auth_email.BRANCH))
         ko, en = body.split("{{ else }}")
         self.assertIn("스타로그에서 아래 코드를 입력해 로그인하세요.", ko)
         self.assertIn("Enter this code in Starlog to sign in.", en)
@@ -54,8 +54,19 @@ class RenderTest(unittest.TestCase):
         ]
         self.assertEqual(
             subject,
-            '{{ if eq (printf "%v" .Data.locale) "ko" }}스타로그 로그인 코드{{ else }}Your Starlog sign-in code{{ end }}',
+            auth_email.BRANCH
+            + "스타로그 로그인 코드{{ else }}Your Starlog sign-in code{{ end }}",
         )
+
+    def test_branch_prefers_the_request_language(self):
+        branch = auth_email.BRANCH
+        self.assertIn(
+            '(eq (printf "%v" .RedirectTo) (printf "%s?locale=ko" .SiteURL))', branch
+        )
+        self.assertIn(
+            '(ne (printf "%v" .RedirectTo) (printf "%s?locale=en" .SiteURL))', branch
+        )
+        self.assertIn('(eq (printf "%v" .Data.locale) "ko")', branch)
 
     def test_logo_or_wordmark(self):
         with_logo = auth_email.render_body(config(), "magic_link", "en")

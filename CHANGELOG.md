@@ -1,5 +1,17 @@
 # .github
 
+## 2.10.0
+
+### Minor Changes
+
+- [#305](https://github.com/arami-works/.github/pull/305) [`ae94854`](https://github.com/arami-works/.github/commit/ae94854ec02a4fa4d44b435ac22c988ae1c5e18d) Thanks [@cheunjm](https://github.com/cheunjm)! - Add a shared auth email sync: every app's Supabase auth emails are sent through Resend from no-reply@arami.so under the app's name, carry a 6-digit code, and follow the user's language (INF-2422).
+
+- [#304](https://github.com/arami-works/.github/pull/304) [`c017ca2`](https://github.com/arami-works/.github/commit/c017ca2c61c700afffd3ed0e4cfb3dd5fdda2635) Thanks [@cheunjm](https://github.com/cheunjm)! - The reusable e2e-maestro Android job uses a free real phone attached to the Studio and falls back to the emulator; `android-prefer-real-device: false` opts out.
+
+### Patch Changes
+
+- [#302](https://github.com/arami-works/.github/pull/302) [`b3c4d43`](https://github.com/arami-works/.github/commit/b3c4d432548ed16aa0a888d46fd6c174005708cb) Thanks [@cheunjm](https://github.com/cheunjm)! - apply-rulesets.py also turns on "Automatically delete head branches".
+
 ## 2.9.0
 
 ### Minor Changes

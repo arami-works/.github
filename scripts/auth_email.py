@@ -12,8 +12,9 @@ no-reply@arami.so, sender "<sender_name>" plus " (Dev)" on develop), each type's
 and template, and site_url. Every other auth setting is left alone.
 
 Every email carries the 6-digit code ({{ .Token }}) and no link (D9). Each subject and body
-holds a Korean and an English version behind a Go template branch on the user's
-user_metadata.locale: "ko" gets Korean, anything else (no metadata included) English (D5, D6).
+holds a Korean and an English version behind a Go template branch: the language the app
+asked for in this request (emailRedirectTo "<site_url>?locale=ko|en", INF-2431), else the
+user's user_metadata.locale ("ko" gets Korean), else English (D6).
 
 email.json:
   name         {"en": "...", "ko": "..."}   ko optional, defaults to en
@@ -60,7 +61,15 @@ ENVIRONMENTS = ("develop", "master")
 SENDER = "no-reply@arami.so"
 SMTP = {"smtp_host": "smtp.resend.com", "smtp_port": "465", "smtp_user": "resend"}
 API = "https://api.supabase.com/v1/projects/{ref}/config/auth"
-BRANCH = '{{ if eq (printf "%v" .Data.locale) "ko" }}'
+# The language asked for in this request (the app sends emailRedirectTo "<site_url>?locale=<ko|en>",
+# which Supabase always accepts, since it matches site_url's scheme and host) wins; without one,
+# the saved user_metadata.locale; else English (INF-2431, replaces INF-2422 D5). printf "%v" keeps
+# a missing key or nil metadata from failing the comparison.
+BRANCH = (
+    '{{ if or (eq (printf "%v" .RedirectTo) (printf "%s?locale=ko" .SiteURL)) '
+    '(and (ne (printf "%v" .RedirectTo) (printf "%s?locale=en" .SiteURL)) '
+    '(eq (printf "%v" .Data.locale) "ko")) }}'
+)
 SECRET_FIELDS = ("smtp_pass",)
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "email"

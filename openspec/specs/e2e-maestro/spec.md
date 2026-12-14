@@ -21,15 +21,19 @@ Each job SHALL boot its device (Android emulator, iOS simulator, headless Chrome
 - **THEN** the job runs `maestro test <flows-path>` against `E2E_DEVICE` with a JUnit report at `<artifact-path>/report.xml`
 
 ### Requirement: Android prefers a real phone
-On the Studio, the Android job SHALL first look for a real phone attached over adb (state `device`, booted, not `emulator-*`) and claim it with a per-serial lock directory; a phone that is busy, unauthorized or offline is skipped. It SHALL boot the emulator only when no phone is free, or when `android-prefer-real-device` is `false`. On a phone the job SHALL uninstall the app before installing it and again at the end, and SHALL release the lock even when the job fails (INF-2421). A lock older than `timeout-minutes` plus 15 minutes is stale and is cleared.
+On the Studio, the Android job SHALL run on a free real phone attached over adb and boot the emulator only when none is free or `android-prefer-real-device` is `false` (INF-2421).
 
 #### Scenario: A free phone is attached
-- **WHEN** one phone is attached and no other job holds it
-- **THEN** `E2E_DEVICE` is its serial, no emulator boots, and the lock is released at the end
+- **WHEN** one phone is attached, authorized and booted, and no other job holds its lock
+- **THEN** `E2E_DEVICE` is its serial, no emulator boots, and the app is uninstalled before the install and again at the end
 
 #### Scenario: The phone is busy or absent
-- **WHEN** no attached phone is free
+- **WHEN** no attached phone is free (locked, unauthorized or offline)
 - **THEN** the job logs `No free real phone` and boots the emulator as before
+
+#### Scenario: Lock release
+- **WHEN** the job fails or is cancelled
+- **THEN** the phone's lock is released; a lock older than `timeout-minutes` plus 15 minutes is stale and cleared
 
 ### Requirement: iOS suite retry on a fresh simulator
 When the iOS suite fails, the job SHALL delete its simulator, boot a new one of the same device type and runtime, reinstall the app in installed-app mode, and run the suite once more; the job fails only if that second run fails (INF-2213: the iOS 26.4 simulator sometimes kills the app and the XCTest driver at launch).

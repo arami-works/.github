@@ -1,5 +1,11 @@
 # .github
 
+## 2.10.2
+
+### Patch Changes
+
+- [#309](https://github.com/arami-works/.github/pull/309) [`293de34`](https://github.com/arami-works/.github/commit/293de34dadc2d01fdcceb85e3f01a93b08733628) Thanks [@cheunjm](https://github.com/cheunjm)! - Auth emails show the app's icon to the left of its name, and the four apps' icons are hosted in `templates/email/logos/` (INF-2422).
+
 ## 2.10.1
 
 ### Patch Changes

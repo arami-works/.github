@@ -1,0 +1,6 @@
+{
+  "name": { "en": "Fixture", "ko": "픽스처" },
+  "sender_name": "Fixture",
+  "color": "#3366ff",
+  "site_url": { "develop": "https://develop.fixture.example", "master": "fixture://" }
+}

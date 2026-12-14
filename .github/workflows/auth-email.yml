@@ -1,0 +1,88 @@
+name: Auth email
+
+# The "Auth email" button (INF-2422): syncs the app's branded Supabase auth emails on their
+# own, without a backend deploy (cd.yml's backend job runs the same sync after every deploy).
+# It PATCHes only the SMTP fields (Resend, no-reply@arami.so, the app's sender name plus
+# " (Dev)" on develop), the six subjects and templates, and site_url, built from
+# templates/email/ and the app's supabase/email.json, then reads them back.
+# Logic and secret handling: scripts/auth_email.py.
+#
+# GitHub Environment `environment` (develop or master) holds the secrets RESEND_SMTP_KEY,
+# SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF.
+# No `permissions:` here; callers grant contents: read.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "develop or master: the GitHub Environment, and the Supabase project it names"
+        type: string
+        required: true
+      working_directory:
+        description: "The app's directory inside the checkout; it holds supabase/email.json"
+        type: string
+        default: "."
+      runner:
+        description: "Runner label (runs-on)"
+        type: string
+        default: "ubuntu-latest"
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/auth_email.py and templates/email from. The self-test passes the PR head"
+        type: string
+        default: "v2"
+      dry_run:
+        description: "Print the fields it would send; write nothing"
+        type: boolean
+        default: false
+    secrets:
+      RESEND_SMTP_KEY:
+        required: false
+      SUPABASE_ACCESS_TOKEN:
+        required: false
+      SUPABASE_PROJECT_REF:
+        required: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    name: sync
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch the script
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/arami-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "AUTH_EMAIL=$dir/scripts/auth_email.py" >> "$GITHUB_ENV"
+
+      - name: Sync auth email
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RESEND_SMTP_KEY: ${{ secrets.RESEND_SMTP_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ ! -f supabase/email.json ]; then
+            echo "::error::no supabase/email.json in ${PWD}"
+            exit 1
+          fi
+          args=(sync --email-json supabase/email.json --environment "$ENVIRONMENT")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python3 "$AUTH_EMAIL" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

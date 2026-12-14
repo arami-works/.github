@@ -1,0 +1,29 @@
+# Auth email: the "Auth email" button (INF-2422). Copy to .github/workflows/auth-email.yml.
+# It syncs the branded Supabase auth emails from supabase/email.json to the project of the
+# chosen environment, without a backend deploy. Press it on develop first, sign in to the
+# develop app to check the email, then press it on master.
+name: Auth email
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "develop or master"
+        type: choice
+        options: [develop, master]
+        default: develop
+      dry_run:
+        description: "Print the fields it would send; write nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  auth-email:
+    uses: arami-works/.github/.github/workflows/auth-email.yml@v2
+    secrets: inherit
+    with:
+      environment: ${{ inputs.environment }}
+      dry_run: ${{ inputs.dry_run }}

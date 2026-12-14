@@ -1,0 +1,20 @@
+{
+  "en": {
+    "footer": "If you didn't ask for this code, you can ignore this email.",
+    "magic_link": { "subject": "Your {name} sign-in code", "lead": "Enter this code in {name} to sign in." },
+    "confirmation": { "subject": "Your {name} sign-up code", "lead": "Enter this code in {name} to finish signing up." },
+    "recovery": { "subject": "Your {name} password reset code", "lead": "Enter this code in {name} to reset your password." },
+    "invite": { "subject": "You're invited to {name}", "lead": "Enter this code in {name} to accept your invitation." },
+    "email_change": { "subject": "Confirm your new {name} email", "lead": "Enter this code in {name} to confirm your new email address." },
+    "reauthentication": { "subject": "Your {name} confirmation code", "lead": "Enter this code in {name} to confirm it's you." }
+  },
+  "ko": {
+    "footer": "요청하지 않으셨다면 이 메일은 무시하셔도 됩니다.",
+    "magic_link": { "subject": "{name} 로그인 코드", "lead": "{name}에서 아래 코드를 입력해 로그인하세요." },
+    "confirmation": { "subject": "{name} 가입 코드", "lead": "{name}에서 아래 코드를 입력해 가입을 마무리하세요." },
+    "recovery": { "subject": "{name} 비밀번호 재설정 코드", "lead": "{name}에서 아래 코드를 입력해 비밀번호를 재설정하세요." },
+    "invite": { "subject": "{name}에 초대되었어요", "lead": "{name}에서 아래 코드를 입력해 초대를 수락하세요." },
+    "email_change": { "subject": "{name} 새 이메일 확인 코드", "lead": "{name}에서 아래 코드를 입력해 새 이메일 주소를 확인하세요." },
+    "reauthentication": { "subject": "{name} 본인 확인 코드", "lead": "{name}에서 아래 코드를 입력해 본인임을 확인하세요." }
+  }
+}

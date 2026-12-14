@@ -60,6 +60,16 @@ class RenderTest(unittest.TestCase):
     def test_logo_or_wordmark(self):
         with_logo = auth_email.render_body(config(), "magic_link", "en")
         self.assertIn('<img src="https://app.starlog.arami.so/icon.png"', with_logo)
+        row = with_logo[
+            with_logo.index("<tr>", with_logo.index("<img") - 200) : with_logo.index(
+                "</tr>", with_logo.index("<img")
+            )
+        ]
+        self.assertLess(
+            row.index("<img"),
+            row.index(">Starlog<"),
+            "logo sits left of the name, same row",
+        )
         cfg = dict(CONFIG)
         cfg.pop("logo_url")
         without = auth_email.render_body(auth_email.validate(cfg), "magic_link", "en")

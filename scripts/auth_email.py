@@ -164,9 +164,11 @@ def render_body(cfg: dict, kind: str, lang: str) -> str:
     if cfg["logo_url"]:
         logo = html.escape(cfg["logo_url"], quote=True)
         header = (
-            f'<img src="{logo}" alt="{name}" width="48" height="48" '
-            f'style="display:block;border:0;border-radius:12px;margin:0 0 12px;" />'
-            + header
+            '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+            '<td style="vertical-align:middle;padding:0 12px 0 0;">'
+            f'<img src="{logo}" alt="" width="40" height="40" '
+            'style="display:block;border:0;border-radius:10px;" /></td>'
+            f'<td style="vertical-align:middle;">{header}</td></tr></table>'
         )
     return _layout().substitute(
         lang=lang,

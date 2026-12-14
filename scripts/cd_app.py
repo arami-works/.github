@@ -241,6 +241,16 @@ def sentry_enabled(app_dir: str, env) -> bool:
     return isinstance(deps, dict) and "@sentry/react-native" in deps
 
 
+def sentry_build_env(enabled: bool) -> dict:
+    """Env for `eas build --local`: the Sentry plugin's native upload (Xcode/Gradle) exits
+    non-zero on failure unless allowed, and is switched off where Sentry is not set up
+    (INF-2430), so a Sentry outage or a missing project never fails a release."""
+    env = {"SENTRY_ALLOW_FAILURE": "true"}
+    if not enabled:
+        env["SENTRY_DISABLE_AUTO_UPLOAD"] = "true"
+    return env
+
+
 def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
     env = cfg.environment
     out = f"{cfg.out}/{platform}"
@@ -832,6 +842,7 @@ def main(argv: list) -> int:
             "ios": os.environ.get("FIREBASE_APP_ID_IOS", ""),
         },
     )
+    os.environ.update(sentry_build_env(cfg.sentry))
     order = platform_order(cfg.platforms, cfg.e2e_platforms, cfg.e2e)
     print(
         f"app step: environment {cfg.environment}, platforms {' '.join(order) or 'none'}, "

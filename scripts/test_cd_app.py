@@ -1151,6 +1151,18 @@ class SentryTest(unittest.TestCase):
         self.assertFalse(upload.fatal)
         self.assertEqual(upload.retries, cd_app.NETWORK_RETRIES)
 
+    def test_a_failed_native_upload_never_fails_the_build(self):
+        """The Sentry plugin's Xcode/Gradle upload exits non-zero on failure unless allowed."""
+        self.assertEqual(
+            cd_app.sentry_build_env(True), {"SENTRY_ALLOW_FAILURE": "true"}
+        )
+
+    def test_native_upload_is_off_when_sentry_is_not_set_up(self):
+        self.assertEqual(
+            cd_app.sentry_build_env(False),
+            {"SENTRY_ALLOW_FAILURE": "true", "SENTRY_DISABLE_AUTO_UPLOAD": "true"},
+        )
+
     def test_no_upload_without_sentry(self):
         steps = cd_app.plan_platform(cfg(), EAS, "android")
         self.assertNotIn("sourcemaps", names(steps))

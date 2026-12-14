@@ -1,5 +1,11 @@
 # .github
 
+## 2.10.3
+
+### Patch Changes
+
+- [#312](https://github.com/arami-works/.github/pull/312) [`a58c2b4`](https://github.com/arami-works/.github/commit/a58c2b47c6daed21c500607caed0980d547396f2) Thanks [@cheunjm](https://github.com/cheunjm)! - Auth emails take their language from the request first (`emailRedirectTo` `<site_url>?locale=ko|en`), then the saved `user_metadata.locale`, so a Korean phone gets a Korean email before the account has a saved language (INF-2431).
+
 ## 2.10.2
 
 ### Patch Changes

@@ -421,6 +421,39 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(names(steps), ["ota", "build develop", "build e2e-develop"])
         self.assertEqual(steps[-1].output, "/out/ios/e2e/app.tar.gz")
 
+    def test_e2e_ios_gets_the_firebase_ipa_for_a_phone(self):
+        c = cfg(e2e=True, firebase_groups="qa")
+        steps = cd_app.plan_platform(c, EAS, "ios")
+        self.assertEqual(
+            names(steps),
+            [
+                "ota",
+                "build develop",
+                "firebase develop",
+                "build e2e-develop",
+                "copy firebase ipa for e2e",
+            ],
+        )
+        self.assertEqual(
+            steps[-1].argv, ["cp", "/out/ios/develop.ipa", steps[-1].output]
+        )
+        self.assertEqual(steps[-1].output, "/out/ios/e2e-device/app.ipa")
+
+    def test_e2e_master_ios_gets_the_internal_ipa_for_a_phone(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+        }
+        c = cfg(environment="master", message="v1.4.0", e2e=True, firebase_groups="qa")
+        steps = cd_app.plan_platform(c, eas, "ios")
+        self.assertEqual(steps[-1].name, "copy firebase ipa for e2e")
+        self.assertEqual(steps[-1].argv[1], "/out/ios/master-internal.ipa")
+
+    def test_e2e_ios_without_firebase_has_no_phone_ipa(self):
+        steps = cd_app.plan_platform(cfg(e2e=True), EAS, "ios")
+        self.assertNotIn("copy firebase ipa for e2e", names(steps))
+
     def test_platform_only_in_e2e_gets_only_the_test_build(self):
         steps = cd_app.plan_platform(cfg(platforms=["android"], e2e=True), EAS, "ios")
         self.assertEqual(names(steps), ["build e2e-develop"])

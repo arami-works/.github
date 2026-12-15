@@ -257,6 +257,7 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
     steps: list = []
     run_apk = ""  # an installable Android APK this run's release part builds
     run_apk_name = ""
+    run_ipa = ""  # the installable iOS IPA this run sends to Firebase (INF-2439)
     release = cfg.app and platform in cfg.platforms
     want_e2e = cfg.e2e and platform in cfg.e2e_platforms
 
@@ -357,6 +358,7 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                         _build(ipa_name, ipa_profile, platform, ipa, cfg.asc_key)
                     )
                     target, target_name = ipa, ipa_name
+                    run_ipa = ipa
                 else:
                     steps.append(
                         Step(
@@ -369,6 +371,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     )
             else:
                 target, target_name = main, env
+                if ext == "ipa":
+                    run_ipa = main
             if target:
                 app_id = cfg.firebase_app_ids.get(platform, "")
                 if not app_id:
@@ -462,6 +466,18 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
             e2e_profile = resolve_profile(eas, name)
             path = f"{out}/e2e/app.{artifact_ext(e2e_profile, platform)}"
             steps.append(_build(name, e2e_profile, platform, path, cfg.asc_key))
+        if run_ipa:
+            # The Firebase IPA is signed for the team's registered iPhones, so e2e can run
+            # it on a phone plugged into the Studio; the simulator build above is the
+            # fallback when none is (INF-2439).
+            device = f"{out}/e2e-device/app.ipa"
+            steps.append(
+                Step(
+                    "copy firebase ipa for e2e",
+                    ["cp", run_ipa, device],
+                    output=device,
+                )
+            )
     return steps
 
 

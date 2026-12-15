@@ -14,7 +14,10 @@ name: E2E (Maestro)
 # job boots an arm64 emulator from a per-runner AVD that keeps a quick-boot
 # snapshot between runs; on a Linux `android-runner` it keeps the KVM path.
 # Before booting it, the Studio job looks for a real phone attached over adb and
-# runs on it when one is free (INF-2421).
+# runs on it (INF-2421). The iOS job does the same with a plugged-in iPhone the
+# run's Firebase IPA is signed for, through maestro-runner, since Maestro cannot
+# drive a real iPhone (INF-2439). A phone another job holds is waited for; the
+# emulator or simulator boots only when no usable phone is plugged in.
 # Fork PRs never reach the Studio.
 #
 # A new push never cancels a running suite: the run finishes and only the newest
@@ -102,9 +105,21 @@ on:
         type: string
         default: "pixel_6"
       android-prefer-real-device:
-        description: "On the Studio, use a real phone attached over adb when one is free (INF-2421); with none free, boot the emulator. false always boots the emulator"
+        description: "On the Studio, use a real phone attached over adb (INF-2421), waiting while another job holds it; with none usable, boot the emulator. false always boots the emulator"
         type: boolean
         default: true
+      ios-prefer-real-device:
+        description: "With app-artifact, on the Studio: run on a plugged-in iPhone listed in the profile of artifact <app-artifact>-ios-device, through maestro-runner, waiting while another job holds it (INF-2439); with none, boot a simulator. false always boots a simulator"
+        type: boolean
+        default: true
+      apple-team-id:
+        description: "Apple team maestro-runner signs its iPhone agent with (Xcode on the host must hold its development certificate)"
+        type: string
+        default: "GN753HPX64"
+      maestro-runner-version:
+        description: "maestro-runner (devicelab-dev/maestro-runner) release used on a real iPhone"
+        type: string
+        default: "1.1.31"
       ios-runtime:
         description: "Simulator runtime filter, e.g. iOS-17-0. Empty picks the newest iOS runtime"
         type: string
@@ -150,6 +165,8 @@ env:
   # emulator state on every start.
   MAESTRO_CLI_NO_ANALYTICS: "1"
   MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+  MAESTRO_RUNNER_NO_TELEMETRY: "1"
+  MAESTRO_RUNNER_NO_UPDATE_CHECK: "1"
 
 jobs:
   android:
@@ -474,9 +491,10 @@ jobs:
       # rebuilt next time. Each job picks a free port, so repos share the host.
       # A real phone attached over adb replaces the emulator (INF-2421). Phones
       # are shared by every runner on the host, so a job claims one with a lock
-      # directory per serial; a phone that is busy, unauthorized or offline is
-      # skipped. With none free the job boots the emulator as before. A lock
-      # older than the job timeout belongs to a killed run and is cleared.
+      # directory per serial and waits while another job holds it (INF-2439); a
+      # phone that is unauthorized, offline or not booted is skipped. With none
+      # usable the job boots the emulator as before. A lock older than the job
+      # timeout belongs to a killed run and is cleared.
       - name: Pick Android device
         if: runner.os == 'macOS' && inputs.android-prefer-real-device
         env:
@@ -485,49 +503,59 @@ jobs:
           RUNNER_TRACKING_ID="" adb start-server
           locks="$ANDROID_USER_HOME/locks"
           mkdir -p "$locks"
-          # A for loop, not `while read`: adb shell would swallow the loop's stdin.
-          for serial in $(adb devices | awk 'NR > 1 && $1 != "" { print $1 }'); do
-            case "$serial" in emulator-*) continue ;; esac
+          # A phone counts when adb reports it online and booted. A held phone is
+          # waited for (INF-2439); unauthorized or offline phones are skipped.
+          usable() {
+            local serial=$1 state
             state=$(adb -s "$serial" get-state 2> /dev/null || echo offline)
             if [ "$state" != "device" ]; then
-              echo "Skipping $serial: adb state is $state"
-              continue
+              echo "Skipping $serial: adb state is $state" >&2
+              return 1
             fi
-            lock="$locks/$serial.lock"
-            if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +$((LOCK_MAX_AGE_MIN + 15)))" ]; then
-              echo "Clearing a stale lock on $serial"
-              rm -f "$lock/owner"
-              rmdir "$lock" || true
+            if [ "$(adb -s "$serial" shell getprop sys.boot_completed 2> /dev/null < /dev/null | tr -d '\r')" != "1" ]; then
+              echo "Skipping $serial: not booted" >&2
+              return 1
             fi
-            if ! mkdir "$lock" 2> /dev/null; then
-              echo "Skipping $serial: another job holds it ($(cat "$lock/owner" 2> /dev/null || echo unknown))"
-              continue
+          }
+          while :; do
+            found=0
+            # A for loop, not `while read`: adb shell would swallow the loop's stdin.
+            for serial in $(adb devices | awk 'NR > 1 && $1 != "" { print $1 }'); do
+              case "$serial" in emulator-*) continue ;; esac
+              usable "$serial" || continue
+              found=1
+              lock="$locks/$serial.lock"
+              if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +$((LOCK_MAX_AGE_MIN + 15)))" ]; then
+                echo "Clearing a stale lock on $serial"
+                rm -f "$lock/owner"
+                rmdir "$lock" || true
+              fi
+              if ! mkdir "$lock" 2> /dev/null; then
+                echo "Waiting for $serial: another job holds it ($(cat "$lock/owner" 2> /dev/null || echo unknown))"
+                continue
+              fi
+              echo "$GITHUB_REPOSITORY run $GITHUB_RUN_ID" > "$lock/owner"
+              # Wake the screen and drop a swipe lock. A PIN or pattern lock cannot
+              # be removed here and will block the flows.
+              adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
+              adb -s "$serial" shell wm dismiss-keyguard || true
+              adb -s "$serial" shell svc power stayon usb || true
+              model=$(adb -s "$serial" shell getprop ro.product.model | tr -d '\r')
+              echo "::notice::Using real phone $model ($serial)"
+              {
+                echo "E2E_DEVICE=$serial"
+                echo "ANDROID_SERIAL=$serial"
+                echo "E2E_REAL_DEVICE=1"
+                echo "E2E_PHONE_LOCK=$lock"
+              } >> "$GITHUB_ENV"
+              exit 0
+            done
+            if [ "$found" = 0 ]; then
+              echo "No usable real phone; booting the emulator."
+              exit 0
             fi
-            echo "$GITHUB_REPOSITORY run $GITHUB_RUN_ID" > "$lock/owner"
-            if [ "$(adb -s "$serial" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != "1" ]; then
-              echo "Skipping $serial: not booted"
-              rm -f "$lock/owner"
-              rmdir "$lock"
-              continue
-            fi
-            # Wake the screen and drop a swipe lock. A PIN or pattern lock cannot
-            # be removed here and will block the flows.
-            adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
-            adb -s "$serial" shell wm dismiss-keyguard || true
-            adb -s "$serial" shell svc power stayon usb || true
-            model=$(adb -s "$serial" shell getprop ro.product.model | tr -d '\r')
-            echo "::notice::Using real phone $model ($serial)"
-            {
-              echo "E2E_DEVICE=$serial"
-              echo "ANDROID_SERIAL=$serial"
-              echo "E2E_REAL_DEVICE=1"
-              echo "E2E_PHONE_LOCK=$lock"
-            } >> "$GITHUB_ENV"
-            break
+            sleep 30
           done
-          if ! grep -q '^E2E_REAL_DEVICE=1$' "$GITHUB_ENV"; then
-            echo "No free real phone; booting the emulator."
-          fi
 
       - name: Boot emulator
         if: runner.os == 'macOS' && env.E2E_REAL_DEVICE != '1'
@@ -964,11 +992,131 @@ jobs:
           echo "Maestro $(installed) at $MAESTRO_DIR"
           echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
 
+      # The Firebase IPA of this run (cd.yml uploads it as <app-artifact>-ios-device),
+      # signed ad hoc for the team's registered iPhones. Absent on e2e-only runs.
+      - name: Download device app
+        id: device_app
+        if: inputs.app-artifact != '' && inputs.ios-prefer-real-device && runner.os == 'macOS'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.app-artifact }}-ios-device
+          path: ${{ runner.temp }}/e2e-device-app
+
+      # A plugged-in iPhone replaces the simulator (INF-2439) when devicectl shows it
+      # paired, booted and in Developer Mode, and its UDID is in the IPA's profile.
+      # Phones are shared by every runner on the host, so a job claims one with a
+      # lock directory per UDID and waits while another job holds it. A lock older
+      # than the job timeout belongs to a killed run and is cleared.
+      - name: Pick iOS device
+        if: steps.device_app.outcome == 'success'
+        env:
+          APP_DIR: ${{ runner.temp }}/e2e-device-app
+          LOCK_MAX_AGE_MIN: ${{ inputs.timeout-minutes }}
+        run: |
+          ipa=$(find "$APP_DIR" -type f -name '*.ipa' | head -n 1)
+          if [ -z "$ipa" ]; then
+            echo "No device IPA in the artifact; using a simulator."
+            exit 0
+          fi
+          work="$RUNNER_TEMP/e2e-device-ipa"
+          rm -rf "$work"
+          mkdir -p "$work"
+          unzip -q "$ipa" 'Payload/*.app/Info.plist' 'Payload/*.app/embedded.mobileprovision' -d "$work"
+          app=$(find "$work/Payload" -maxdepth 1 -type d -name '*.app' | head -n 1)
+          security cms -D -i "$app/embedded.mobileprovision" > "$work/profile.plist"
+          devices="$work/devices.json"
+          udids=""
+          if xcrun devicectl list devices --json-output "$devices" > /dev/null 2>&1; then
+            udids=$(python3 -I - "$devices" "$work/profile.plist" <<'PY'
+          import json, plistlib, sys
+          devices = json.load(open(sys.argv[1]))["result"]["devices"]
+          provisioned = set(plistlib.load(open(sys.argv[2], "rb")).get("ProvisionedDevices", []))
+          for d in devices:
+              hw, conn, props = d["hardwareProperties"], d["connectionProperties"], d["deviceProperties"]
+              udid, name = hw.get("udid", ""), props.get("name", "?")
+              if hw.get("platform") != "iOS" or hw.get("reality") != "physical":
+                  continue
+              why = ""
+              if conn.get("pairingState") != "paired" or conn.get("tunnelState") == "unavailable":
+                  why = "not connected"
+              elif props.get("bootState") != "booted":
+                  why = "not booted"
+              elif props.get("developerModeStatus") != "enabled":
+                  why = "Developer Mode is off"
+              elif udid not in provisioned:
+                  why = "not in the IPA's provisioning profile"
+              if why:
+                  print(f"Skipping {name} ({udid}): {why}", file=sys.stderr)
+              else:
+                  print(udid)
+          PY
+            ) || udids=""
+          fi
+          if [ -z "$udids" ]; then
+            echo "No usable iPhone; using a simulator."
+            exit 0
+          fi
+          app_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          locks="$HOME/Library/Caches/cheunjm-phone-lock"
+          mkdir -p "$locks"
+          while :; do
+            for udid in $udids; do
+              lock="$locks/$udid.lock"
+              if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +$((LOCK_MAX_AGE_MIN + 15)))" ]; then
+                echo "Clearing a stale lock on $udid"
+                rm -f "$lock/owner"
+                rmdir "$lock" || true
+              fi
+              if mkdir "$lock" 2> /dev/null; then
+                echo "$GITHUB_REPOSITORY run $GITHUB_RUN_ID" > "$lock/owner"
+                echo "::notice::Using real iPhone $udid with $(basename "$ipa") ($app_id)"
+                {
+                  echo "E2E_DEVICE=$udid"
+                  echo "E2E_REAL_DEVICE=1"
+                  echo "E2E_PHONE_LOCK=$lock"
+                  echo "E2E_IPA=$ipa"
+                  echo "E2E_RUNNER=maestro-runner"
+                  echo "MAESTRO_APP_ID=$app_id"
+                  echo "E2E_APP_ID=$app_id"
+                } >> "$GITHUB_ENV"
+                exit 0
+              fi
+              echo "Waiting for $udid: another job holds it ($(cat "$lock/owner" 2> /dev/null || echo unknown))"
+            done
+            sleep 30
+          done
+
+      # Pinned and checksummed; one install per runner tool cache and version.
+      - name: Install maestro-runner
+        if: env.E2E_REAL_DEVICE == '1'
+        env:
+          VERSION: ${{ inputs.maestro-runner-version }}
+        run: |
+          dir="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro-runner/$VERSION"
+          bin="$dir/maestro-runner/bin/maestro-runner"
+          if [ ! -x "$bin" ]; then
+            tmp="$RUNNER_TEMP/maestro-runner-dl"
+            rm -rf "$tmp"
+            mkdir -p "$tmp"
+            tarball="maestro-runner-$VERSION-darwin-arm64.tar.gz"
+            base="https://github.com/devicelab-dev/maestro-runner/releases/download/v$VERSION"
+            curl -fsSL -o "$tmp/$tarball" "$base/$tarball"
+            curl -fsSL -o "$tmp/$tarball.sha256" "$base/$tarball.sha256"
+            (cd "$tmp" && shasum -a 256 -c "$tarball.sha256")
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            tar -xzf "$tmp/$tarball" -C "$dir"
+          fi
+          "$bin" --version
+          dirname "$bin" >> "$GITHUB_PATH"
+
       # A throwaway simulator on the newest iOS runtime (or the one matching
       # ios-runtime) and the newest plain iPhone that runtime supports. It is
       # created from the runtime's device types, so the host needs no existing
       # simulators, and deleted in the last step.
       - name: Boot simulator
+        if: env.E2E_REAL_DEVICE != '1'
         env:
           RUNTIME_FILTER: ${{ inputs.ios-runtime }}
         run: |
@@ -1004,7 +1152,7 @@ jobs:
       # user.home (ignoring ANDROID_USER_HOME) even on iOS. Give the JVM a
       # job-local home so an iOS run never touches the host's Android state.
       - name: Install app
-        if: inputs.app-artifact != ''
+        if: inputs.app-artifact != '' && env.E2E_REAL_DEVICE != '1'
         run: xcrun simctl install "$E2E_DEVICE" "$E2E_APP"
 
       # The iOS 26.4 simulator sometimes kills the app, and with it the XCTest
@@ -1016,6 +1164,7 @@ jobs:
           COMMAND: ${{ inputs.test-command }}
           FLOWS: ${{ inputs.flows-path }}
           TAGS: ${{ inputs.include-tags }}
+          TEAM_ID: ${{ inputs.apple-team-id }}
         run: |
           mkdir -p "$E2E_ARTIFACTS"
           maestro_home="$RUNNER_TEMP/maestro-home"
@@ -1024,14 +1173,35 @@ jobs:
           run_suite() {
             if [ -n "$COMMAND" ]; then
               bash -euo pipefail -c "$COMMAND"
+              return
+            fi
+            tags=()
+            if [ -n "$TAGS" ]; then tags=(--include-tags "$TAGS"); fi
+            if [ "${E2E_REAL_DEVICE:-}" = "1" ]; then
+              # maestro-runner passes flow variables only through -e; hand it every
+              # MAESTRO_* variable, as Maestro reads them from the shell (INF-2439).
+              vars=()
+              while IFS= read -r name; do vars+=(-e "$name"); done < <(compgen -e | grep '^MAESTRO_' || true)
+              maestro-runner --platform ios --team-id "$TEAM_ID" --device "$E2E_DEVICE" \
+                --app-file "$E2E_IPA" test "$FLOWS" ${vars[@]+"${vars[@]}"} ${tags[@]+"${tags[@]}"} \
+                --format junit --output "$E2E_ARTIFACTS/report.xml" \
+                --test-output-dir "$E2E_ARTIFACTS/maestro"
             else
-              tags=()
-              if [ -n "$TAGS" ]; then tags=(--include-tags "$TAGS"); fi
               maestro --device "$E2E_DEVICE" test "$FLOWS" ${tags[@]+"${tags[@]}"} --format junit \
                 --output "$E2E_ARTIFACTS/report.xml" --debug-output "$E2E_ARTIFACTS/maestro"
             fi
           }
           if run_suite; then exit 0; fi
+          if [ "${E2E_REAL_DEVICE:-}" = "1" ]; then
+            echo "::warning::iOS suite failed on the iPhone; retrying once on it"
+            first="$RUNNER_TEMP/e2e-attempt-1"
+            rm -rf "$first"
+            mv "$E2E_ARTIFACTS" "$first"
+            mkdir -p "$E2E_ARTIFACTS"
+            mv "$first" "$E2E_ARTIFACTS/attempt-1"
+            run_suite
+            exit
+          fi
           echo "::warning::iOS suite failed; retrying once on a fresh simulator (INF-2213)"
           first="$RUNNER_TEMP/e2e-attempt-1"
           rm -rf "$first"
@@ -1055,10 +1225,17 @@ jobs:
         run: bash -euo pipefail -c "$COMMAND"
 
       - name: Delete simulator
-        if: always() && env.E2E_DEVICE != ''
+        if: always() && env.E2E_DEVICE != '' && env.E2E_REAL_DEVICE != '1'
         run: |
           xcrun simctl shutdown "$E2E_DEVICE" > /dev/null 2>&1 || true
           xcrun simctl delete "$E2E_DEVICE"
+
+      # The app stays installed: it is the build testers get from Firebase.
+      - name: Release phone
+        if: always() && env.E2E_PHONE_LOCK != ''
+        run: |
+          rm -f "$E2E_PHONE_LOCK/owner"
+          rmdir "$E2E_PHONE_LOCK" || true
 
       - name: Release Studio slot
         if: always() && steps.lock.outputs.slot != ''

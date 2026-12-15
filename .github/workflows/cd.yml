@@ -884,6 +884,34 @@ jobs:
           retention-days: 7
           overwrite: true
 
+      # The Firebase IPA, signed for the team's iPhones: e2e runs it on a phone plugged
+      # into the Studio and falls back to e2e-app-ios on a simulator (INF-2439). Absent
+      # when this run sent no IPA to Firebase.
+      - name: Upload iOS device build
+        id: e2e_upload_ios_device
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'ios')
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-app-ios-device
+          path: ${{ runner.temp }}/cd-out/ios/e2e-device/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Wait before retrying the iOS device build upload
+        if: steps.e2e_upload_ios_device.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry iOS device build upload
+        if: steps.e2e_upload_ios_device.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-app-ios-device
+          path: ${{ runner.temp }}/cd-out/ios/e2e-device/
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
       # Bookkeeping only: the builds already reached testers, so a failed upload must not
       # block the Deployed step below (INF-2284).
       - name: Upload builds

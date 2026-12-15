@@ -179,20 +179,35 @@ def deployed(jobs):
         return any(j.get("conclusion") == "success" for j in named(jobs, DEVELOP_JOB))
     if not real_plan(jobs):
         return False
-    results = [j.get("conclusion") for t in TARGETS for j in named(jobs, t)]
+    results = [j.get("conclusion") for t in TARGETS for j in target_jobs(jobs, t)]
     if any(r in BAD for r in results):
         return False
     return any(
-        j.get("conclusion") == "success" and (t != "app" or distributed(j))
+        j.get("conclusion") == "success" and (t == "backend" or distributed(j, DEPLOY_STEP[t]))
         for t in TARGETS
-        for j in named(jobs, t)
+        for j in target_jobs(jobs, t)
     )
 
 
-def distributed(job):
-    """The app job's `Deployed` step runs only when the app box was ticked."""
+def target_jobs(jobs, target):
+    """A target's jobs: `<caller> / app`, or one per platform since INF-2444 (`<caller> / app / ios`)."""
+    found = []
+    for j in jobs:
+        suffix = (j.get("name") or "").split(" / ", 1)[-1]
+        if suffix == target or suffix.startswith(target + " / "):
+            found.append(j)
+    return found
+
+
+# The step that proves a target published: the app job's `Deployed` step runs only when the app
+# box was ticked, and web's `Deploy` step is skipped in a test-only run (the e2e box, INF-2444).
+DEPLOY_STEP = {"app": "Deployed", "web": "Deploy"}
+
+
+def distributed(job, step="Deployed"):
+    """The job's publishing step succeeded."""
     return any(
-        s.get("name") == "Deployed" and s.get("conclusion") == "success"
+        s.get("name") == step and s.get("conclusion") == "success"
         for s in job.get("steps") or []
     )
 

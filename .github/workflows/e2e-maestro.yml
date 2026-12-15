@@ -117,9 +117,13 @@ on:
         type: string
         default: "GN753HPX64"
       maestro-runner-version:
-        description: "maestro-runner (devicelab-dev/maestro-runner) release used on a real iPhone"
+        description: "maestro-runner (devicelab-dev/maestro-runner) release used on a real iPhone. Change it together with maestro-runner-sha256"
         type: string
         default: "1.1.31"
+      maestro-runner-sha256:
+        description: "SHA-256 of maestro-runner-<version>-darwin-arm64.tar.gz, pinned here rather than read from the release"
+        type: string
+        default: "c6f4f5940bc0258c1bc2310df61ad6c01f487d67475e8f9cb4af68a493cf9a70"
       ios-runtime:
         description: "Simulator runtime filter, e.g. iOS-17-0. Empty picks the newest iOS runtime"
         type: string
@@ -1087,26 +1091,33 @@ jobs:
             sleep 30
           done
 
-      # Pinned and checksummed; one install per runner tool cache and version.
+      # The tarball's checksum is pinned in the inputs, not fetched with it, and the
+      # verified tarball is kept beside the install so every job re-checks it before
+      # trusting the cached copy.
       - name: Install maestro-runner
         if: env.E2E_REAL_DEVICE == '1'
         env:
           VERSION: ${{ inputs.maestro-runner-version }}
+          SHA256: ${{ inputs.maestro-runner-sha256 }}
         run: |
           dir="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/maestro-runner/$VERSION"
+          tarball="maestro-runner-$VERSION-darwin-arm64.tar.gz"
           bin="$dir/maestro-runner/bin/maestro-runner"
-          if [ ! -x "$bin" ]; then
+          verified() { [ -f "$1" ] && [ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" = "$SHA256" ]; }
+          if [ ! -x "$bin" ] || ! verified "$dir/$tarball"; then
             tmp="$RUNNER_TEMP/maestro-runner-dl"
             rm -rf "$tmp"
             mkdir -p "$tmp"
-            tarball="maestro-runner-$VERSION-darwin-arm64.tar.gz"
-            base="https://github.com/devicelab-dev/maestro-runner/releases/download/v$VERSION"
-            curl -fsSL -o "$tmp/$tarball" "$base/$tarball"
-            curl -fsSL -o "$tmp/$tarball.sha256" "$base/$tarball.sha256"
-            (cd "$tmp" && shasum -a 256 -c "$tarball.sha256")
+            curl -fsSL -o "$tmp/$tarball" \
+              "https://github.com/devicelab-dev/maestro-runner/releases/download/v$VERSION/$tarball"
+            if ! verified "$tmp/$tarball"; then
+              echo "::error::$tarball does not match maestro-runner-sha256"
+              exit 1
+            fi
             rm -rf "$dir"
             mkdir -p "$dir"
             tar -xzf "$tmp/$tarball" -C "$dir"
+            mv "$tmp/$tarball" "$dir/$tarball"
           fi
           "$bin" --version
           dirname "$bin" >> "$GITHUB_PATH"

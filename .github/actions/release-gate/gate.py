@@ -223,7 +223,10 @@ def tested(jobs):
         for j in jobs
         if (j.get("name") or "").split(" / ")[-2:-1] == ["e2e"]
     ]
-    return "success" in results and not any(r in BAD for r in results)
+    # A failed build or deploy skips its platform's e2e rather than failing it (INF-2444), so a
+    # run with one counts as untested.
+    built = [j.get("conclusion") for t in ("app", "web") for j in target_jobs(jobs, t)]
+    return "success" in results and not any(r in BAD for r in results + built)
 
 
 def tested_commit(deploys, cwd, sha):

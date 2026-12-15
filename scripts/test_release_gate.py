@@ -585,6 +585,11 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("has no green develop e2e", err)
 
+    def test_failed_build_leg_fails_e2e_proof(self):
+        self.press([("plan", "success"), ("app / ios+deployed", "success"), ("app / android", "failure"),
+                    ("e2e / ios", "success")])
+        self.assertEqual(self.run_gate(require_e2e=True)[0], 2)
+
     def test_only_existing_workflow_files_are_queried(self):
         self.workflow_files = ["develop.yml"]
         self.press([("plan", "success"), ("web", "success")])

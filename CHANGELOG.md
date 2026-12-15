@@ -1,5 +1,11 @@
 # .github
 
+## 2.12.0
+
+### Minor Changes
+
+- [#317](https://github.com/arami-works/.github/pull/317) [`ebc086c`](https://github.com/arami-works/.github/commit/ebc086c142ee5de7f50a9bfcf62314a3390f82d9) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e runs on a plugged-in phone first: the iOS job installs the run's Firebase IPA on an iPhone and runs maestro-runner, both native jobs wait for a phone another job holds, and a simulator or emulator boots only when no usable phone is plugged in (INF-2439).
+
 ## 2.11.0
 
 ### Minor Changes

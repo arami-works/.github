@@ -26,18 +26,20 @@ name: CD
 #                   version keeps it to matching installs, INF-2403) -> eas build --local in a
 #                   Studio slot (D37) -> Firebase / store submit (D44). No eas upload. With e2e
 #                   it also provides the e2e-<env> test build as artifact e2e-app-<platform>
-#                   (D45), so it runs with e2e alone too.
+#                   (D45). With the e2e box it builds that and publishes nothing (INF-2444).
 #   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
 #   storybook       <storybook_build_command>, vercel deploy storybook-static.
-#   e2e             e2e-maestro.yml after every publish (INF-2396): the app platforms on the
-#                   test builds when app ran, web on the deployed site (vars.WEB_URL) when web
-#                   ran. The e2e box alone re-tests both without publishing; skip_e2e turns it
-#                   off. master runs only flows tagged smoke.
+#   e2e             e2e-maestro.yml for exactly the ticked targets (INF-2444): the app
+#                   platforms on this run's test builds, web on the deployed site
+#                   (vars.WEB_URL). The e2e box makes the run test-only: the app is built
+#                   but not published (no OTA, Firebase, store or Deployed step) and web is
+#                   not deployed; with no app or web ticked it does nothing. skip_e2e turns
+#                   e2e off. master runs only flows tagged smoke.
 #
 # The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
 # at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
-# green. The app job counts only when its `Deployed` step ran (the app box was ticked): it
-# also runs with e2e alone, to make the test build.
+# green. The app job counts only when its `Deployed` step ran: a test-only run (e2e ticked)
+# builds without publishing and skips it.
 #
 # A failed backend skips app, web and e2e. storybook waits for web but runs whatever web's
 # result, and its own failure blocks nothing (R14). e2e runs only when app, and web if
@@ -293,9 +295,9 @@ jobs:
             --ref "$REF" --fallback-sha "$FALLBACK_SHA" \
             "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
 
-      # INF-2396 D1: e2e follows what is published. app tests the app platforms, web tests the
-      # deployed site; the e2e box alone re-tests both without publishing; skip_e2e turns it
-      # off. e2e_platforms, when set, overrides the platform list.
+      # INF-2444: e2e tests exactly the ticked targets: app the app platforms, web the deployed
+      # site. The e2e box adds nothing; it makes the run test-only (see the app and web jobs).
+      # skip_e2e turns it off. e2e_platforms, when set, overrides the platform list.
       - name: e2e targets
         id: e2e
         env:
@@ -307,8 +309,8 @@ jobs:
           OVERRIDE: ${{ inputs.e2e_platforms }}
         run: |
           list=()
-          if [ "$APP" = "true" ] || [ "$E2E" = "true" ]; then list+=("$PLATFORMS"); fi
-          if [ "$WEB" = "true" ] || [ "$E2E" = "true" ]; then list+=(web); fi
+          if [ "$APP" = "true" ]; then list+=("$PLATFORMS"); fi
+          if [ "$WEB" = "true" ]; then list+=(web); fi
           platforms=$(IFS=,; echo "${list[*]}")
           if [ -n "$OVERRIDE" ]; then platforms="$OVERRIDE"; fi
           run=false
@@ -586,14 +588,14 @@ jobs:
   app:
     name: app
     needs: [plan, backend]
-    # Runs with e2e alone too: e2e needs this commit's test build.
-    if: ${{ !failure() && !cancelled() && (inputs.app || inputs.e2e) && needs.plan.outputs.environment != '' }}
+    # With the e2e box it only builds: e2e needs this commit's test build (INF-2444).
+    if: ${{ !failure() && !cancelled() && inputs.app && needs.plan.outputs.environment != '' }}
     runs-on: ${{ inputs.eas_runner }}
     timeout-minutes: 180
     environment: ${{ needs.plan.outputs.environment }}
     outputs:
       modes: ${{ steps.run.outputs.modes }}
-      # The live site for an e2e re-test that deploys no web (the e2e box alone, INF-2396).
+      # The live site for an e2e re-test that deploys no web (the e2e box with web, INF-2444).
       web_url: ${{ vars.WEB_URL }}
     defaults:
       run:
@@ -739,8 +741,8 @@ jobs:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          NEED_PLAY: ${{ inputs.app && inputs.store_submit && needs.plan.outputs.environment == 'master' && contains(inputs.platforms, 'android') }}
-          NEED_FIREBASE: ${{ inputs.app && inputs.firebase_groups != '' }}
+          NEED_PLAY: ${{ inputs.app && !inputs.e2e && inputs.store_submit && needs.plan.outputs.environment == 'master' && contains(inputs.platforms, 'android') }}
+          NEED_FIREBASE: ${{ inputs.app && !inputs.e2e && inputs.firebase_groups != '' }}
         run: |
           umask 077
           creds="$RUNNER_TEMP/cd-creds"
@@ -798,7 +800,7 @@ jobs:
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
           MESSAGE: ${{ needs.plan.outputs.message }}
           PLATFORMS: ${{ inputs.platforms }}
-          APP: ${{ inputs.app }}
+          APP: ${{ inputs.app && !inputs.e2e }}
           E2E: ${{ needs.plan.outputs.e2e }}
           E2E_PLATFORMS: ${{ needs.plan.outputs.e2e_platforms }}
           STORE_SUBMIT: ${{ inputs.store_submit }}
@@ -915,7 +917,7 @@ jobs:
       # Bookkeeping only: the builds already reached testers, so a failed upload must not
       # block the Deployed step below (INF-2284).
       - name: Upload builds
-        if: always() && inputs.app && !inputs.dry_run
+        if: always() && inputs.app && !inputs.e2e && !inputs.dry_run
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -929,14 +931,14 @@ jobs:
 
 
       # The production gate counts the app job as a deploy only when this step succeeded
-      # (INF-2151 D10): the job also runs with e2e alone, to provide the test build.
+      # (INF-2151 D10): a test-only run (e2e ticked) builds without publishing (INF-2444).
       - name: Deployed
-        if: inputs.app && !inputs.dry_run
+        if: inputs.app && !inputs.e2e && !inputs.dry_run
         run: echo "app distributed for ${{ needs.plan.outputs.environment }}"
   web:
     name: web
     needs: [plan, backend]
-    if: ${{ !failure() && !cancelled() && inputs.web && needs.plan.outputs.environment != '' }}
+    if: ${{ !failure() && !cancelled() && inputs.web && !inputs.e2e && needs.plan.outputs.environment != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ needs.plan.outputs.environment }}

@@ -34,3 +34,14 @@ On `master`, `plan` SHALL run the release gate, which requires a prior develop d
 #### Scenario: Production submit
 - **WHEN** the production button runs with ios ticked and `store_submit`
 - **THEN** `app / ios` submits the store build to App Store Connect
+
+### Requirement: e2e follows the ticked targets
+Each ticked app platform and web SHALL run its own e2e, and nothing else SHALL. The e2e box SHALL make the run test-only: the ticked app platforms are built and tested but not published (no OTA, Firebase, store submit or `Deployed` step) and web is not deployed; with no app platform or web ticked it SHALL run nothing.
+
+#### Scenario: iOS ticked
+- **WHEN** the develop button runs with only ios ticked
+- **THEN** `e2e / ios` runs and `e2e / web` does not
+
+#### Scenario: Test-only
+- **WHEN** the develop button runs with ios and e2e ticked
+- **THEN** the iOS test build runs `e2e / ios`, nothing is published and the gate does not count the run as a deploy

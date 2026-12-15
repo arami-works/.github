@@ -173,7 +173,7 @@ def real_plan(jobs):
 def deployed(jobs):
     """A develop deploy: a real plan, at least one of backend/app/web succeeded, none failed.
 
-    The app job also runs with e2e alone (the test build); it counts only when its
+    A test-only app job (the e2e box, INF-2444) builds without publishing; it counts only when its
     `Deployed` step succeeded. Storybook never counts (R14)."""
     if legacy(jobs):
         return any(j.get("conclusion") == "success" for j in named(jobs, DEVELOP_JOB))

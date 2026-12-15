@@ -9,6 +9,7 @@
 ## 2. `.github` release (one PR, minor changeset)
 - [ ] 2.1 `gate.py`: accept `app / ios`, `app / android` and old `app`; tests in `test_release_gate.py` (red first)
 - [ ] 2.2 `cd.yml`: split `app` into `app / ios` and `app / android` (OTA, builds, Firebase, submit, version floor, artifacts, `Deployed`); `e2e` per platform waits on its own job; inputs `build_runner_ios`, `build_runner_android`, `eas_runner` fallback
+- [x] 2.6 Boxes: each ticked target runs its own e2e; the e2e box means test-only (D7)
 - [ ] 2.3 Defaults: `e2e-maestro.yml` → `mac-studio-e2e-ios` / `-android`; docs, caller templates, `CLAUDE.md`, specs
 - [ ] 2.4 `self.yml` dry runs green (`cd-develop`, `cd-master-gate`, …); `scripts/test_*.py` green
 - [ ] 2.5 Release, move `v2`; real Develop on starlog with android, ios and e2e; then one Production dry run

@@ -28,3 +28,7 @@ Both build runners carry `mac-studio` until step 5, so an old-release `app` job 
 - Two apps building one platform queue behind each other (accepted; `studio-lock` allowed only two heavy jobs anyway). Watch the 120-minute `studio-lock` wait.
 - Per-runner state (npm cache under `npm-runners/<runner name>`, Android AVD snapshot) starts cold once.
 - The build-ios and e2e-ios runners can run at once; Xcode and the simulator already coexist today across repos.
+
+## D7. Boxes map one to one onto e2e; the e2e box means test-only
+Proposed by: human. Chosen by: human. Impact: med.
+Ticking ios, android or web runs that target's e2e and nothing more (the e2e box used to add every platform and web). The e2e box keeps one meaning, "test the ticked targets without publishing": the app is still built, since e2e needs this commit's build, but nothing reaches Firebase, the stores or Vercel, and the gate ignores the run. Nothing else ticked: nothing runs.

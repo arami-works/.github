@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       e2e:
-        description: "Re-run the smoke flows without deploying (android, ios and web run them anyway)"
+        description: "Test only: build and run the smoke flows for the ticked boxes, release nothing"
         type: boolean
         default: false
       skip_e2e:

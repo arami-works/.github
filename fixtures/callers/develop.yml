@@ -28,7 +28,7 @@ on:
         type: boolean
         default: false
       e2e:
-        description: "Re-run e2e without deploying (android, ios and web run it anyway)"
+        description: "Test only: build and run e2e for the ticked boxes, publish and deploy nothing (each ticked box runs its own e2e anyway)"
         type: boolean
         default: false
       skip_e2e:

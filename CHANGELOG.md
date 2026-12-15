@@ -1,5 +1,11 @@
 # .github
 
+## 2.13.0
+
+### Minor Changes
+
+- [#319](https://github.com/arami-works/.github/pull/319) [`e4d23c4`](https://github.com/arami-works/.github/commit/e4d23c4dd1a7e19c0a46ed7dbf936eb63b5a88b9) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: each ticked target (android, ios, web) runs only its own e2e; the e2e box now means test-only (build and test, publish nothing).
+
 ## 2.12.0
 
 ### Minor Changes

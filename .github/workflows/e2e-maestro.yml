@@ -7,9 +7,9 @@ name: E2E (Maestro)
 # E2E_PLATFORM set to android, ios or web. The caller supplies how to set up,
 # build, serve and test its own app.
 #
-# Android and iOS run on the Mac Studio (INF-1983 D36): each app repo registers
-# a `mac-studio-<repo>-android` and a `mac-studio-<repo>-ios` runner, labelled
-# mac-studio-android and mac-studio-ios, so the two platforms run side by side.
+# Android and iOS run on the Mac Studio's shared org runners (INF-2444), labelled
+# mac-studio-e2e-android and mac-studio-e2e-ios, so the two platforms run side by side
+# and no app repo registers runners of its own.
 # iOS needs Xcode and Docker; hosted macOS has no Docker. On macOS the Android
 # job boots an arm64 emulator from a per-runner AVD that keeps a quick-boot
 # snapshot between runs; on a Linux `android-runner` it keeps the KVM path.
@@ -85,12 +85,12 @@ on:
         type: string
         default: "3.2.0"
       android-runner:
-        description: "mac-studio-android (the Studio), or a hosted Linux label such as ubuntu-latest for the KVM emulator"
+        description: "mac-studio-e2e-android (the Studio), or a hosted Linux label such as ubuntu-latest for the KVM emulator"
         type: string
-        default: "mac-studio-android"
+        default: "mac-studio-e2e-android"
       ios-runner:
         type: string
-        default: "mac-studio-ios"
+        default: "mac-studio-e2e-ios"
       web-runner:
         type: string
         default: "ubuntu-latest"

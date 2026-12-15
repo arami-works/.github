@@ -514,8 +514,11 @@ class ReleaseGateTest(unittest.TestCase):
             {
                 "name": f"cd / {n.split('+')[0]}",
                 "conclusion": c,
-                # "app+deployed": the app job with its Deployed step green (the box was ticked)
-                "steps": [{"name": "Deployed", "conclusion": "success"}] if n.endswith("+deployed") else [],
+                # "app+deployed": the app job with its Deployed step green (the box was ticked);
+                # a web job carries its Deploy step unless it is "web+test-only" (INF-2444).
+                "steps": [{"name": "Deployed", "conclusion": "success"}] if n.endswith("+deployed")
+                else [{"name": "Deploy", "conclusion": "success"}] if n.split("+")[0] == "web" and not n.endswith("+test-only")
+                else [],
             }
             for n, c in jobs
         ]
@@ -541,6 +544,23 @@ class ReleaseGateTest(unittest.TestCase):
         self.press([("plan", "success"), ("backend", "skipped"), ("app+deployed", "success"), ("web", "skipped")])
         self.assertEqual(self.run_gate()[0], 0)
 
+    # INF-2444: the app job is split per platform (`app / ios`, `app / android`).
+    def test_split_app_job_counts(self):
+        self.press([("plan", "success"), ("app / ios+deployed", "success"), ("app / android", "skipped")])
+        self.assertEqual(self.run_gate()[0], 0)
+
+    def test_split_test_only_build_does_not_count(self):
+        self.press([("plan", "success"), ("app / ios", "success"), ("e2e / ios", "success")])
+        self.assert_no_develop_deploy()
+
+    def test_failed_split_app_job_does_not_count(self):
+        self.press([("plan", "success"), ("app / ios+deployed", "success"), ("app / android", "failure")])
+        self.assert_no_develop_deploy()
+
+    def test_test_only_web_does_not_count(self):
+        self.press([("plan", "success"), ("web+test-only", "success"), ("e2e / web", "success")])
+        self.assert_no_develop_deploy()
+
     def test_failed_target_does_not_count(self):
         self.press([("plan", "success"), ("backend", "success"), ("web", "failure")])
         self.assert_no_develop_deploy()
@@ -564,6 +584,11 @@ class ReleaseGateTest(unittest.TestCase):
         code, err = self.run_gate(require_e2e=True)
         self.assertEqual(code, 2)
         self.assertIn("has no green develop e2e", err)
+
+    def test_failed_build_leg_fails_e2e_proof(self):
+        self.press([("plan", "success"), ("app / ios+deployed", "success"), ("app / android", "failure"),
+                    ("e2e / ios", "success")])
+        self.assertEqual(self.run_gate(require_e2e=True)[0], 2)
 
     def test_only_existing_workflow_files_are_queried(self):
         self.workflow_files = ["develop.yml"]

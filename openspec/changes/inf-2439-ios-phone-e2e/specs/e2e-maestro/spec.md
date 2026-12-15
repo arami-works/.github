@@ -11,7 +11,7 @@ On the Studio, the Android job SHALL run on a real phone attached over adb and b
 - **WHEN** the only usable phone is locked by another job
 - **THEN** the job logs the holder, waits, and runs on the phone once the lock is free
 
-#### Scenario: No usable phone
+#### Scenario: The phone is busy or absent
 - **WHEN** no attached phone is authorized and online
 - **THEN** the job logs `No usable real phone` and boots the emulator as before
 

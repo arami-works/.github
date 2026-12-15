@@ -1,5 +1,11 @@
 # .github
 
+## 2.11.0
+
+### Minor Changes
+
+- [#313](https://github.com/arami-works/.github/pull/313) [`3a23a58`](https://github.com/arami-works/.github/commit/3a23a5819c68d6ce6f8892753f94d78f3cca8dce) Thanks [@cheunjm](https://github.com/cheunjm)! - CD uploads source maps to Sentry (OTA, native and web) for apps that use @sentry/react-native, and deletes web maps before deploy. Needs the optional SENTRY_AUTH_TOKEN org secret.
+
 ## 2.10.3
 
 ### Patch Changes

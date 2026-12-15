@@ -1,10 +1,10 @@
 # Tasks: INF-2444
 
 ## 1. Runners (no code change)
-- [ ] 1.1 Create org runner group `studio`, open to arami, aramiclaw, giveandtake, starlog
-- [ ] 1.2 Register `studio-build-ios` (labels `mac-studio-build-ios`, `mac-studio`), `studio-build-android` (`mac-studio-build-android`, `mac-studio`), `studio-e2e-ios` (`mac-studio-e2e-ios`, `mac-studio-ios`), `studio-e2e-android` (`mac-studio-e2e-android`, `mac-studio-android`), `studio-wiki` (`mac-studio-openwiki`); LaunchAgents without `SessionCreate`
+- [x] 1.1 Create org runner group `studio`, open to arami, aramiclaw, giveandtake, starlog
+- [x] 1.2 Register `studio-build-ios` (labels `mac-studio-build-ios`, `mac-studio`), `studio-build-android` (`mac-studio-build-android`, `mac-studio`), `studio-e2e-ios` (`mac-studio-e2e-ios`, `mac-studio-ios`), `studio-e2e-android` (`mac-studio-e2e-android`, `mac-studio-android`), `studio-wiki` (`mac-studio-openwiki`); LaunchAgents without `SessionCreate`
 - [ ] 1.3 One Develop run lands on the org runners
-- [ ] 1.4 Remove the 15 per-app runners (GitHub, LaunchAgents, `~/actions-runner-<app>*`)
+- [x] 1.4 Remove the 15 per-app runners (GitHub, LaunchAgents; folders moved to `~/.Trash/actions-runners-per-app-INF-2444`)
 
 ## 2. `.github` release (one PR, minor changeset)
 - [ ] 2.1 `gate.py`: accept `app / ios`, `app / android` and old `app`; tests in `test_release_gate.py` (red first)

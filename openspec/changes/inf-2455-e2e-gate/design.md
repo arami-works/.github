@@ -9,7 +9,7 @@
 ### D1 Split build from publish; keep the publish job's name
 `build / <platform>` (Studio build runner) does what `app` does up to and including the builds, and uploads every binary: `cd-app-<env>-<platform>` (store build, installable build) and the e2e artifacts. `app / <platform>` (needs its e2e) downloads them and runs OTA, Firebase, store submit and `Deployed`. Keeping the name `app / <platform>` means `gate.py` needs no change to count a deploy.
 - Rejected: one job that waits on e2e in the middle (a reusable workflow cannot be called from a step; e2e runs on other runners).
-- Publish runs on `ubuntu-latest`: `eas update`, `firebase appdistribution:distribute` and `eas submit --path` need Node, a checkout and the binaries, no Mac. Saves Studio time; the OTA export is done on Linux (fingerprint runtime version must match: verify on the first run, fall back to the build runner if it differs).
+- Publish runs on the same Studio build runner as its build (`build_runner_<platform>`), like every deploy job today (Jace, 2026-12-16): the OTA export matches the build's fingerprint and the publish secrets stay on the Studio. A publish job is short (minutes), so it barely delays the next build on that runner.
 
 ### D2 OTA after e2e too
 The OTA update reaches installs of the same fingerprint, so a broken JS bundle is as harmful as a broken build. It moves to `app / <platform>` with the rest.
@@ -30,4 +30,3 @@ With `skip_e2e`, the e2e jobs are skipped and `app`/`web` run on `needs.*.result
 
 - Longer time to testers: e2e (~20-40 min) runs before Firebase. Accepted (Jace, 2026-12-16).
 - Artifact size: an IPA plus APK/AAB per run, retained 7 days (`retention-days: 7`).
-- `eas update` on Linux producing a different runtime fingerprint than the Mac build (D1 fallback).

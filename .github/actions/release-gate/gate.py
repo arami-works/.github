@@ -179,7 +179,9 @@ def deployed(jobs):
         return any(j.get("conclusion") == "success" for j in named(jobs, DEVELOP_JOB))
     if not real_plan(jobs):
         return False
-    results = [j.get("conclusion") for t in TARGETS for j in target_jobs(jobs, t)]
+    # INF-2455: `build / <p>` and `build / web` run before e2e and publish; a failed build
+    # leaves its publish job skipped, so it is checked on its own.
+    results = [j.get("conclusion") for t in TARGETS + ("build",) for j in target_jobs(jobs, t)]
     if any(r in BAD for r in results):
         return False
     return any(
@@ -225,7 +227,7 @@ def tested(jobs):
     ]
     # A failed build or deploy skips its platform's e2e rather than failing it (INF-2444), so a
     # run with one counts as untested.
-    built = [j.get("conclusion") for t in ("app", "web") for j in target_jobs(jobs, t)]
+    built = [j.get("conclusion") for t in ("build", "app", "web") for j in target_jobs(jobs, t)]
     return "success" in results and not any(r in BAD for r in results + built)
 
 

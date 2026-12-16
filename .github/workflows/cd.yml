@@ -1077,7 +1077,7 @@ jobs:
       # The binaries `build / <platform>` made, at the paths cd_app.py expects.
       - name: Download builds
         if: ${{ !inputs.dry_run }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
           path: ${{ runner.temp }}/cd-out/${{ env.PLATFORM }}

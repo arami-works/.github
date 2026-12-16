@@ -4,7 +4,9 @@
 #   e2e   `e2e / check`: fails when the PR changes app/ or src/ but not the Maestro flows
 #         (.maestro/, iOS and Android) and the Playwright specs (e2e/web/). A PR that needs
 #         no e2e change writes `e2e: none — <reason>` in its body (or `e2e-native:` /
-#         `e2e-web:` for one platform); editing the body re-runs the check.
+#         `e2e-web:` for one platform); editing the body re-runs the check. Once the PR is
+#         ready (not a draft) it also needs `e2e: passed locally (ios, android, web)`: PR CI
+#         runs no e2e, so the author runs the flows first (INF-2455).
 #
 # Its own workflow, not a job in `PR`: it listens to `edited`, which `PR` does not.
 # An app with no Maestro flows yet passes `native_paths: ""` until it has some.

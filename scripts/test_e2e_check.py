@@ -74,6 +74,7 @@ def run(files: list[str], body: str = "", **env: str) -> subprocess.CompletedPro
             **DEFAULTS,
             "BASE_REF": "main",
             "PR_BODY": body,
+            "PR_DRAFT": "true",
             **env,
         }
         return subprocess.run(
@@ -159,6 +160,47 @@ class E2ECheckTest(unittest.TestCase):
     def test_native_check_off(self):
         out = self.assertPasses(["src/a.ts", "e2e/web/a.spec.ts"], NATIVE_PATHS="")
         self.assertIn("check off for this repo", out)
+
+    # Local e2e before ready (INF-2455): non-draft PRs need `e2e: passed locally (...)`.
+    FULL = ("app/a.tsx", ".maestro/flows/a.yaml", "e2e/web/a.spec.ts")
+
+    def test_ready_without_local_line_fails(self):
+        out = self.assertFails(list(self.FULL), PR_DRAFT="false")
+        self.assertIn("e2e: passed locally", out)
+        self.assertIn("ios, android, web", out)
+
+    def test_ready_with_local_line_passes(self):
+        self.assertPasses(
+            list(self.FULL), "e2e: passed locally (ios, android, web)", PR_DRAFT="false"
+        )
+
+    def test_ready_line_missing_a_platform_names_it(self):
+        out = self.assertFails(
+            list(self.FULL), "e2e: passed locally (iOS, web)", PR_DRAFT="false"
+        )
+        self.assertIn("android", out.split("passed locally")[-1])
+
+    def test_draft_needs_no_local_line(self):
+        self.assertPasses(list(self.FULL))
+
+    def test_waiver_covers_local_line(self):
+        self.assertPasses(
+            ["app/a.tsx", ".maestro/flows/a.yaml"],
+            "e2e-web: none — native only\ne2e: passed locally (ios, android)",
+            PR_DRAFT="false",
+        )
+        self.assertPasses(["src/a.ts"], "e2e: none — refactor", PR_DRAFT="false")
+
+    def test_platform_off_not_required(self):
+        self.assertPasses(
+            ["src/a.ts", "e2e/web/a.spec.ts"],
+            "- `e2e: passed locally (web)`",
+            NATIVE_PATHS="",
+            PR_DRAFT="false",
+        )
+
+    def test_no_app_change_ready_passes(self):
+        self.assertPasses(["docs/a.md"], PR_DRAFT="false")
 
 
 if __name__ == "__main__":

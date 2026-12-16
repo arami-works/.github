@@ -60,6 +60,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
           SOURCE_PATHS: ${{ inputs.source_paths }}
           IGNORE_PATHS: ${{ inputs.ignore_paths }}
           NATIVE_PATHS: ${{ inputs.native_paths }}
@@ -97,4 +98,26 @@ jobs:
           }
           check "iOS and Android (Maestro)" "$NATIVE_PATHS" "-native" "the Maestro flows ($NATIVE_PATHS)"
           check "Web (Playwright)" "$WEB_PATHS" "-web" "the Playwright specs ($WEB_PATHS)"
+
+          # A ready PR says its flows passed locally (INF-2455): PR CI runs no e2e.
+          if [ "$PR_DRAFT" = "true" ]; then
+            echo "Draft: the 'e2e: passed locally' line is checked once the PR is ready."
+            exit "$fail"
+          fi
+          need=()
+          if [ -n "$NATIVE_PATHS" ] && ! waived "" && ! waived "-native"; then need+=(ios android); fi
+          if [ -n "$WEB_PATHS" ] && ! waived "" && ! waived "-web"; then need+=(web); fi
+          line=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
+            | grep -iE "^[[:space:]>*-]*\`?e2e:[[:space:]]*passed locally[[:space:]]*\(" | head -n 1 || true)
+          missing=()
+          for p in "${need[@]}"; do
+            printf '%s' "$line" | grep -qiE "[(,[:space:]]${p}[),[:space:]]" || missing+=("$p")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            list="${need[*]}"; list="${list// /, }"
+            echo "::error::Ready PRs need 'e2e: passed locally ($list)' in the body after running the flows; missing: ${missing[*]}."
+            fail=1
+          elif [ "${#need[@]}" -gt 0 ]; then
+            echo "Local e2e: passed for ${need[*]}."
+          fi
           exit "$fail"

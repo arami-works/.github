@@ -1,5 +1,21 @@
 # .github
 
+## 2.14.0
+
+### Minor Changes
+
+- [#327](https://github.com/arami-works/.github/pull/327) [`5aafa0b`](https://github.com/arami-works/.github/commit/5aafa0b083fe4c71ad166f576f818505b9caeec0) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: every deploy passes its platform's e2e before it publishes (build, e2e, publish jobs; web staged then promoted); the e2e box is deprecated and ignored, the production gate always requires e2e (INF-2455).
+
+- [#329](https://github.com/arami-works/.github/pull/329) [`32aca13`](https://github.com/arami-works/.github/commit/32aca132fa8df3aba08e13490a584ce9bef7fec0) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-check: a ready PR that changes app source needs `e2e: passed locally (<platforms>)` in its body (INF-2455).
+
+### Patch Changes
+
+- [#326](https://github.com/arami-works/.github/pull/326) [`8137a95`](https://github.com/arami-works/.github/commit/8137a95f9baa6e77da89c527ebd819510bd8f6a4) Thanks [@cheunjm](https://github.com/cheunjm)! - Local iOS CD builds delete the Xcode archive they made, so archives no longer pile up and fill the build Mac's disk.
+
+- [#324](https://github.com/arami-works/.github/pull/324) [`0adaad6`](https://github.com/arami-works/.github/commit/0adaad681b5b46c916909922df41039c55dfdaff) Thanks [@cheunjm](https://github.com/cheunjm)! - CD installs eas-cli with --prefer-online, so a stale runner npm cache can no longer fail the build with ETARGET.
+
+- [#328](https://github.com/arami-works/.github/pull/328) [`465372c`](https://github.com/arami-works/.github/commit/465372cb71920a9024c51b79719d1a013d482d6b) Thanks [@cheunjm](https://github.com/cheunjm)! - Figma design options for part of a screen (a row, a header) also go in an `Options` section on the screen's own page, never on a separate review page.
+
 ## 2.13.0
 
 ### Minor Changes

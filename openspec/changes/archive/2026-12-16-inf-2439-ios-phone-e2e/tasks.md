@@ -10,7 +10,7 @@
 ## 2. Callers
 
 - [x] 2.1 giveandtake `production.yml`: `firebase_groups` (already `master` on main; no change)
-- [ ] 2.2 starlog `confirm-open-link.yaml`, giveandtake `sign-in.yaml`: coordinate tap fallback for the "Open in app?" alert on simulators
+- [x] 2.2 Dropped: iOS e2e runs on the iPhone, where the alert taps fine; a coordinate tap on the simulator fallback was too fragile to keep (was: starlog `confirm-open-link.yaml`, giveandtake `sign-in.yaml`: coordinate tap fallback for the "Open in app?" alert on simulators)
 
 ## 3. Rollout
 

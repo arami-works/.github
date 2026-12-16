@@ -1,6 +1,8 @@
 ## 1. cd.yml: build, e2e, publish
 
 - [ ] 1.1 Split `app` into `build / <platform>` (builds, uploads binaries and e2e artifacts, no publish) and `app / <platform>` (downloads, OTA, Firebase, store submit, `Deployed`), `needs` its e2e; `scripts/cd_app.py` gains `build` and `publish` subcommands; tests in `scripts/test_cd_app.py`
+- [ ] 1.1a `build / <platform>` builds e2e artifacts for its own platform only (D7)
+- [ ] 1.1b `app / <platform>` on `publish_runner_<platform>` (defaults `mac-studio-publish-ios`, `mac-studio-publish-android`); register runners `studio-publish-ios`, `studio-publish-android` in group `studio`
 - [ ] 1.2 e2e jobs need `build / <platform>`; run whenever the platform is ticked and `skip_e2e` is off; publish jobs run on e2e success or skipped-by-`skip_e2e`
 - [ ] 1.3 Web: `build / web` deploys a preview and outputs its URL, `e2e / web` tests it, `web` promotes it
 - [ ] 1.4 `e2e`/`e2e_platforms` inputs deprecated and ignored with a `plan` warning; master gate always `--require-e2e`

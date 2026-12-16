@@ -9,7 +9,7 @@
 ### D1 Split build from publish; keep the publish job's name
 `build / <platform>` (Studio build runner) does what `app` does up to and including the builds, and uploads every binary: `cd-app-<env>-<platform>` (store build, installable build) and the e2e artifacts. `app / <platform>` (needs its e2e) downloads them and runs OTA, Firebase, store submit and `Deployed`. Keeping the name `app / <platform>` means `gate.py` needs no change to count a deploy.
 - Rejected: one job that waits on e2e in the middle (a reusable workflow cannot be called from a step; e2e runs on other runners).
-- Publish runs on the same Studio build runner as its build (`build_runner_<platform>`), like every deploy job today (Jace, 2026-12-16): the OTA export matches the build's fingerprint and the publish secrets stay on the Studio. A publish job is short (minutes), so it barely delays the next build on that runner.
+- Publish runs on its own Studio runner per platform, `publish_runner_ios` (default `mac-studio-publish-ios`) and `publish_runner_android` (default `mac-studio-publish-android`), so it never queues behind a 40-60 min build (Jace, 2026-12-16). A publish takes ~5-7 min (mostly setup; OTA ~1.5 min, Firebase ~1 min). The Studio then has seven runners: build-ios, build-android, e2e-ios, e2e-android, publish-ios, publish-android, wiki.
 
 ### D2 OTA after e2e too
 The OTA update reaches installs of the same fingerprint, so a broken JS bundle is as harmful as a broken build. It moves to `app / <platform>` with the rest.
@@ -25,6 +25,9 @@ With `skip_e2e`, the e2e jobs are skipped and `app`/`web` run on `needs.*.result
 
 ### D6 Local e2e line checked only on ready PRs
 `e2e-check.yml` already runs on `edited`; it adds `ready_for_review` to the caller's trigger list and reads `pull_request.draft`. The line format `e2e: passed locally (ios, android, web)` mirrors the existing waivers. It is self-attested: the deploy gate (D1) is the backstop.
+
+### D7 Each build job builds only its own platform
+Today `app / ios` also builds the Android e2e build and `app / android` the iOS one (~1.5 h of wasted Studio time per run, INF-2444 regression): `cd_app.py` passes `--e2e-platforms` instead of the job's own platform. `build / <platform>` builds only `<platform>`.
 
 ## Risks
 

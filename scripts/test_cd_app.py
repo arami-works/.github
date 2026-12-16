@@ -756,6 +756,67 @@ class FreshTmpdirTest(unittest.TestCase):
         )
 
 
+class XcodeArchiveCleanupTest(unittest.TestCase):
+    """INF-2443: `eas build --local` on iOS leaves an .xcarchive in Xcode's Archives folder;
+    90 of them (20 GiB) filled the Studio's disk. Each iOS device build deletes the archives
+    it made once it exits (the Sentry dSYM upload runs inside the build)."""
+
+    def make_archive(self, root, day, name):
+        a = Path(root) / day / f"{name}.xcarchive"
+        (a / "Products").mkdir(parents=True)
+        (a / "Info.plist").write_text("x")
+        return a
+
+    def run_step(self, root, code):
+        script = (
+            "import pathlib,sys;"
+            "a=pathlib.Path(sys.argv[1])/'2026-12-16'/'App 16-12-2026, 10.00.xcarchive';"
+            "(a/'dSYMs').mkdir(parents=True);"
+            f"sys.exit({code})"
+        )
+        step = cd_app.Step(
+            "build master", [sys.executable, "-c", script, root], clean_archives=True
+        )
+        with mock.patch.object(cd_app, "XCODE_ARCHIVES", Path(root)):
+            return cd_app.real_runner(step)
+
+    def test_only_ios_device_builds_clean_archives(self):
+        c = cfg(
+            e2e=True, environment="master", message="v1.4.0", firebase_groups="master"
+        )
+        for platform in ("android", "ios"):
+            for s in cd_app.plan_platform(c, EAS, platform):
+                if not s.name.startswith("build "):
+                    self.assertFalse(s.clean_archives, s.name)
+                    continue
+                expected = platform == "ios" and s.output.endswith(".ipa")
+                self.assertEqual(s.clean_archives, expected, (platform, s.name))
+        ios = [
+            s
+            for s in cd_app.plan_platform(c, EAS, "ios")
+            if s.name.startswith("build ") and s.output.endswith(".ipa")
+        ]
+        self.assertTrue(ios)
+
+    def test_runner_deletes_the_archives_the_build_made(self):
+        with tempfile.TemporaryDirectory() as root:
+            old = self.make_archive(root, "2026-12-01", "Other 01-12-2026, 09.00")
+            self.assertEqual(self.run_step(root, 0), 0)
+            self.assertTrue(old.exists())
+            self.assertFalse((Path(root) / "2026-12-16").exists())
+
+    def test_runner_deletes_them_when_the_build_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(self.run_step(root, 3), 3)
+            self.assertFalse((Path(root) / "2026-12-16").exists())
+
+    def test_runner_copes_without_an_archives_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            missing = str(Path(root) / "none")
+            self.assertEqual(self.run_step(missing, 0), 0)
+            self.assertFalse((Path(missing) / "2026-12-16").exists())
+
+
 class VersionFloorTest(unittest.TestCase):
     def ensure(self, remote, version="1.5.0", reread=None):
         """Runs the guard; returns (result, values passed to set_remote). `reread` is the

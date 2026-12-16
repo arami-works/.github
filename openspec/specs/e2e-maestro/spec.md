@@ -92,8 +92,8 @@ When the `E2E_TEST_ACCOUNTS` secret is set, the job SHALL export the platform's 
 - **THEN** the job fails with `E2E_TEST_ACCOUNTS has no ios entry`
 
 ### Requirement: Studio runner defaults
-`android-runner` SHALL default to `mac-studio-android`, `ios-runner` to `mac-studio-ios` and `web-runner` to `ubuntu-latest`.
+`android-runner` SHALL default to `mac-studio-e2e-android`, `ios-runner` to `mac-studio-e2e-ios` and `web-runner` to `ubuntu-latest`. The Studio's e2e runners are org runners shared by every app repo.
 
 #### Scenario: Default runners
 - **WHEN** a caller omits the runner inputs
-- **THEN** the native jobs target the Studio runners and web runs on `ubuntu-latest`
+- **THEN** the native jobs target the Studio e2e runners and web runs on `ubuntu-latest`

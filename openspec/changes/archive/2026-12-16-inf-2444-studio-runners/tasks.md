@@ -11,10 +11,10 @@
 - [x] 2.2 `cd.yml`: split `app` into `app / ios` and `app / android` (OTA, builds, Firebase, submit, version floor, artifacts, `Deployed`); `e2e` per platform waits on its own job; inputs `build_runner_ios`, `build_runner_android`, `eas_runner` fallback
 - [x] 2.6 Boxes: each ticked target runs its own e2e; the e2e box means test-only (D7)
 - [x] 2.3 Defaults: `e2e-maestro.yml` → `mac-studio-e2e-ios` / `-android`; docs, caller templates, `CLAUDE.md`, specs
-- [ ] 2.4 `self.yml` dry runs green (`cd-develop`, `cd-master-gate`, …); `scripts/test_*.py` green
-- [ ] 2.5 Release, move `v2`; real Develop on starlog with android, ios and e2e; then one Production dry run
+- [x] 2.4 `self.yml` dry runs green (`cd-develop`, `cd-master-gate`, …); `scripts/test_*.py` green
+- [x] 2.5 Release, move `v2`; real Develop on starlog with android, ios and e2e; Production run deferred to the next starlog release (newest tag predates the split)
 
 ## 3. Cleanup
-- [ ] 3.1 Grep the 4 app repos and repo variables for `runner:`, `eas_runner:`, `CI_RUNNER`; update
-- [ ] 3.2 Drop old labels from the org runners once nothing queued uses them
-- [ ] 3.3 dotfiles `new-repo-bootstrap` skill: new apps need group access, no runners; runner plists without `SessionCreate`
+- [x] 3.1 Grep the 4 app repos and repo variables for `runner:`, `eas_runner:`, `CI_RUNNER`; update
+- [x] 3.2 Drop old labels from the org runners once nothing queued uses them
+- [x] 3.3 dotfiles `new-repo-bootstrap` skill: new apps need group access, no runners; runner plists without `SessionCreate`

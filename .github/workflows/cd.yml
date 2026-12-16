@@ -683,10 +683,12 @@ jobs:
           COMMAND: ${{ inputs.install_command }}
         run: bash -euo pipefail -c "$COMMAND"
 
-      # A job-local eas-cli first on PATH: the Studio has an old global one.
+      # A job-local eas-cli first on PATH: the Studio has an old global one. It installs
+      # without a lockfile, so --prefer-online re-checks package metadata: a cached packument
+      # older than a just-published dependency failed the build with ETARGET (INF-2447).
       - name: Install eas-cli
         run: |
-          npm install --prefix "$RUNNER_TEMP/eas-cli" --no-save --no-audit --no-fund "eas-cli@$EAS_CLI_VERSION" > /dev/null
+          npm install --prefix "$RUNNER_TEMP/eas-cli" --prefer-online --no-save --no-audit --no-fund "eas-cli@$EAS_CLI_VERSION" > /dev/null
           bin="$RUNNER_TEMP/eas-cli/node_modules/.bin"
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/eas" --version | grep -q "eas-cli/$EAS_CLI_VERSION " || { echo "::error::eas-cli $EAS_CLI_VERSION did not install"; exit 1; }

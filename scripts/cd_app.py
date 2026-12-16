@@ -5,6 +5,7 @@
                 [--app true] [--e2e false] [--e2e-platforms android,ios]
                 [--store-submit false] [--firebase-groups ''] [--sideload-apk false]
                 [--out DIR] [--eas-json eas.json] [--dry-run] [--android-version-floor false]
+  cd_app.py build|publish <same options as run>   (INF-2455: split around e2e)
   cd_app.py submit-key-path --environment master [--eas-json eas.json]
   cd_app.py submit-asc-key --environment master [--eas-json eas.json]
 
@@ -27,6 +28,9 @@ Per platform, in this order:
 With --android-version-floor, before the first Android build the remote versionCode counter is
 raised to major*1000000 + minor*1000 of the app version when it is below (INF-2085 D38), so a
 store build decodes back to major.minor; it never lowers the counter.
+`build` runs only the build and e2e-staging steps below and `publish` only the OTA, Sentry
+maps, Firebase and store submit, on the builds a `build` left in --out (INF-2455: cd.yml runs
+e2e between them, so nothing reaches testers or stores before it passed); `run` does both.
 A failing platform fails the run only after the other platform finished.
 
 --dry-run prints every command and runs none.
@@ -86,6 +90,9 @@ class Config:
     sentry: bool = (
         False  # upload OTA source maps to Sentry after each publish (INF-2430)
     )
+    # INF-2455: "build" builds and stages the e2e builds, "publish" sends this run's builds
+    # (OTA, Firebase, store submit) after e2e passed; "all" (the `run` command) does both.
+    phase: str = "all"
 
 
 @dataclass
@@ -103,6 +110,9 @@ class Step:
     # emptied, then passed as TMPDIR: Metro caches transforms in os.tmpdir() and its key
     # ignores EXPO_PUBLIC_* values, so a shared cache ships another environment's (INF-2236)
     tmpdir: str = ""
+    phase: str = (
+        "build"  # "build", "publish" or "any" (notes): which phase emits it (INF-2455)
+    )
     # iOS device builds: delete the .xcarchives the step made once it exits (INF-2443)
     clean_archives: bool = False
 
@@ -275,7 +285,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
         steps.append(
             Step(
                 "ota",
-                [
+                phase="publish",
+                argv=[
                     "doppler",
                     "run",
                     "--",
@@ -304,7 +315,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
             steps.append(
                 Step(
                     "sourcemaps",
-                    [
+                    phase="publish",
+                    argv=[
                         "doppler",
                         "run",
                         "--",
@@ -370,6 +382,7 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     steps.append(
                         Step(
                             "note",
+                            phase="publish",
                             note=f"firebase: the {env} iOS build is store-signed and "
                             "cannot be installed from Firebase, and eas.json has no "
                             f"installable {ipa_name} profile; it reaches testers "
@@ -386,6 +399,7 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     steps.append(
                         Step(
                             "note",
+                            phase="publish",
                             note=f"firebase: no FIREBASE_APP_ID_{platform.upper()} "
                             f"variable in {env}; skipping",
                         )
@@ -394,7 +408,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     steps.append(
                         Step(
                             f"firebase {target_name}",
-                            [
+                            phase="publish",
+                            argv=[
                                 # A private npm cache per platform and run: the shared
                                 # ~/.npm/_npx on the Studio is written by every runner at
                                 # once and kept ending up with truncated files (INF-2195).
@@ -422,7 +437,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     steps.append(
                         Step(
                             "submit asc key",
-                            [
+                            phase="publish",
+                            argv=[
                                 sys.executable,
                                 str(Path(__file__).resolve()),
                                 "submit-asc-key",
@@ -436,7 +452,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                 steps.append(
                     Step(
                         "submit",
-                        [
+                        phase="publish",
+                        argv=[
                             "eas",
                             "submit",
                             "--platform",
@@ -453,11 +470,12 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                 steps.append(
                     Step(
                         "note",
+                        phase="publish",
                         note="store_submit applies to master only; ignored on develop",
                     )
                 )
 
-    if want_e2e:
+    if want_e2e and cfg.phase != "publish":
         name = f"e2e-{env}"
         # e2e-<env> is read only when it is built: a run's own APK needs no such profile.
         if run_apk:
@@ -485,7 +503,9 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     output=device,
                 )
             )
-    return steps
+    if cfg.phase == "all":
+        return steps
+    return [s for s in steps if s.phase in (cfg.phase, "any")]
 
 
 # --- android versionCode floor (INF-2085 D38) ------------------------------------------
@@ -709,6 +729,7 @@ def run_platforms(
                 and platform == "android"
                 and cfg.app
                 and "android" in cfg.platforms
+                and cfg.phase != "publish"
             ):
                 floor_done = True
                 android_floor()
@@ -796,10 +817,7 @@ def _csv(value: str) -> list:
     return [p.strip() for p in value.split(",") if p.strip()]
 
 
-def main(argv: list) -> int:
-    ap = argparse.ArgumentParser(prog="cd_app.py")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run")
+def _run_args(r) -> None:
     r.add_argument("--environment", required=True, choices=["develop", "master"])
     r.add_argument("--message", required=True)
     r.add_argument("--platforms", default="android,ios")
@@ -822,6 +840,19 @@ def main(argv: list) -> int:
     r.add_argument("--out", default="build-out")
     r.add_argument("--eas-json", default="eas.json")
     r.add_argument("--dry-run", action="store_true")
+
+
+def main(argv: list) -> int:
+    ap = argparse.ArgumentParser(prog="cd_app.py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    _run_args(sub.add_parser("run", help="build and publish in one job (pre-INF-2455)"))
+    # INF-2455: the same options; `build` publishes nothing, `publish` builds nothing.
+    _run_args(sub.add_parser("build", help="build and stage the e2e builds"))
+    _run_args(
+        sub.add_parser(
+            "publish", help="OTA, Firebase and store submit of this run's builds"
+        )
+    )
     k = sub.add_parser("submit-key-path")
     k.add_argument("--environment", required=True)
     k.add_argument("--eas-json", default="eas.json")
@@ -882,6 +913,7 @@ def main(argv: list) -> int:
         asc_key=bool(os.environ.get("EXPO_ASC_API_KEY_PATH")),
         eas_json=args.eas_json,
         sentry=sentry_enabled(".", os.environ),
+        phase={"run": "all"}.get(args.cmd, args.cmd),
         firebase_app_ids={
             "android": os.environ.get("FIREBASE_APP_ID_ANDROID")
             or os.environ.get("FIREBASE_APP_ID", ""),

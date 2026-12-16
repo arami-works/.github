@@ -192,7 +192,6 @@ jobs:
       app: true
       web: true
       storybook: true
-      e2e: true
       firebase_groups: internal
       sideload_apk: true
 
@@ -211,7 +210,6 @@ jobs:
       app: true
       web: true
       storybook: true
-      e2e: true
 
   # No tag: cd resolves this repo's newest stable vX.Y.Z (INF-2151 D11). That release has
   # no develop deploy behind it, so the master gate must refuse it. The called workflow cannot be inverted from here, so cd.yml's expect_failure

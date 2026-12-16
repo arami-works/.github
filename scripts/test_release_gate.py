@@ -590,6 +590,23 @@ class ReleaseGateTest(unittest.TestCase):
                     ("e2e / ios", "success")])
         self.assertEqual(self.run_gate(require_e2e=True)[0], 2)
 
+    # INF-2455: build / <p> and build / web run before e2e; a failed build fails both proofs.
+    def test_gated_run_counts(self):
+        self.press([("plan", "success"), ("build / ios", "success"), ("e2e / ios", "success"),
+                    ("app / ios+deployed", "success"), ("build / web", "success"),
+                    ("e2e / web", "success"), ("web", "success")])
+        self.assertEqual(self.run_gate(require_e2e=True)[0], 0)
+
+    def test_failed_build_job_fails_deploy_and_e2e_proof(self):
+        self.press([("plan", "success"), ("build / ios", "success"), ("e2e / ios", "success"),
+                    ("app / ios+deployed", "success"), ("build / android", "failure")])
+        self.assertEqual(self.run_gate(require_e2e=True)[0], 2)
+        self.assert_no_develop_deploy()
+
+    def test_staged_web_alone_does_not_count(self):
+        self.press([("plan", "success"), ("build / web", "success")])
+        self.assert_no_develop_deploy()
+
     def test_only_existing_workflow_files_are_queried(self):
         self.workflow_files = ["develop.yml"]
         self.press([("plan", "success"), ("web", "success")])

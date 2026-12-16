@@ -1285,3 +1285,91 @@ class SentryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PhaseTest(unittest.TestCase):
+    """INF-2455: `build` builds and stages e2e builds, `publish` sends what was built."""
+
+    def test_build_phase_publishes_nothing(self):
+        c = cfg(
+            phase="build",
+            platforms=["ios"],
+            e2e=True,
+            e2e_platforms=["ios"],
+            firebase_groups="testers",
+        )
+        steps = names(cd_app.plan_platform(c, EAS, "ios"))
+        self.assertNotIn("ota", steps)
+        self.assertFalse(any(s.startswith("firebase") for s in steps))
+        self.assertIn("build develop", steps)
+        self.assertIn("build e2e-develop", steps)
+        self.assertIn("copy firebase ipa for e2e", steps)
+
+    def test_publish_phase_builds_nothing(self):
+        c = cfg(
+            phase="publish",
+            platforms=["ios"],
+            e2e=True,
+            e2e_platforms=["ios"],
+            firebase_groups="testers",
+        )
+        steps = names(cd_app.plan_platform(c, EAS, "ios"))
+        self.assertEqual(steps, ["ota", "firebase develop"])
+
+    def test_publish_phase_submits_the_built_store_build(self):
+        c = cfg(
+            phase="publish",
+            environment="master",
+            platforms=["android"],
+            store_submit=True,
+        )
+        plan = cd_app.plan_platform(c, EAS, "android")
+        self.assertEqual(names(plan), ["ota", "submit"])
+        self.assertIn("/out/android/master.aab", plan[-1].argv)
+
+    def test_all_phase_keeps_the_old_order(self):
+        c = cfg(platforms=["ios"], firebase_groups="testers")
+        self.assertEqual(
+            names(cd_app.plan_platform(c, EAS, "ios")),
+            ["ota", "build develop", "firebase develop"],
+        )
+
+    def test_build_job_builds_only_its_own_platform(self):
+        # D7: `--platforms ios` with e2e must not build the Android e2e build.
+        self.assertEqual(cd_app.platform_order(["ios"], ["ios"], True), ["ios"])
+
+    def test_cli_build_and_publish_subcommands(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "eas.json").write_text(json.dumps(EAS))
+            outs = {}
+            for cmd in ("build", "publish"):
+                r = subprocess.run(
+                    [
+                        sys.executable,
+                        str(SCRIPT),
+                        cmd,
+                        "--dry-run",
+                        "--environment",
+                        "develop",
+                        "--message",
+                        "m",
+                        "--platforms",
+                        "android",
+                        "--e2e",
+                        "true",
+                        "--out",
+                        str(root / "out"),
+                    ],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    env={"PATH": "/nonexistent"},
+                    check=False,
+                )
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                outs[cmd] = r.stdout
+            self.assertNotIn("eas update", outs["build"])
+            self.assertIn("eas build --local", outs["build"])
+            self.assertIn("eas update", outs["publish"])
+            self.assertNotIn("eas build --local", outs["publish"])

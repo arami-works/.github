@@ -1,7 +1,7 @@
 # Production: the production button (INF-1983 D41, D46; INF-2151), modelled on starlog. Copy
 # to .github/workflows/production.yml. It deploys the newest stable vX.Y.Z tag; `cd / plan`
 # runs the release gate first (the tag's code must match what Develop last deployed, with a
-# green develop e2e; e2e runs after every app or web deploy, INF-2396). Every box starts off. For a native release, press
+# green develop e2e; every ticked target runs its e2e before it publishes, INF-2455). Every box starts off. For a native release, press
 # once with web off and again with only web after the stores approve.
 name: Production
 
@@ -28,12 +28,8 @@ on:
         description: "Deploy Storybook"
         type: boolean
         default: false
-      e2e:
-        description: "Test only: build and run the smoke flows for the ticked boxes, release nothing"
-        type: boolean
-        default: false
       skip_e2e:
-        description: "Deploy without e2e (emergency only)"
+        description: "Publish without e2e (emergency only; production refuses a develop deploy made this way)"
         type: boolean
         default: false
 
@@ -61,7 +57,6 @@ jobs:
       platforms: ${{ inputs.android && inputs.ios && 'android,ios' || inputs.ios && 'ios' || 'android' }}
       web: ${{ inputs.web }}
       storybook: ${{ inputs.storybook }}
-      e2e: ${{ inputs.e2e }}
       skip_e2e: ${{ inputs.skip_e2e }}
       store_submit: true
       # firebase_groups: testers

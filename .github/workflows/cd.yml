@@ -6,46 +6,48 @@ name: CD
 #   Production  environment: master    deploys `tag`, or the newest stable vX.Y.Z when empty
 # An empty environment deploys nothing; cd has no push or tag trigger.
 #
-# The checkboxes (backend, app, web, storybook, e2e) pick what runs, always in this order:
+# The checkboxes (backend, app, web, storybook; skip_e2e) pick what runs, always in this order.
+# Nothing reaches testers, stores or the web domains before its own e2e passed (INF-2455):
 #
-#   plan ── backend ──┬── app ──┬── e2e
-#                     └── web ──┴── storybook
+#   plan ── backend ──┬── build / <p> ── e2e / <p> ── app / <p>      (p = ios, android)
+#                     └── build / web ── e2e / web ── web ── storybook
 #
 #   plan            checks the inputs (at least one box ticked; develop: the default branch and
 #                   not in changesets pre mode), computes the version and the OTA message, prints
 #                   the checklist. With backend off, migrations missing from the remote database
 #                   fail it unless ignore_pending_migrations is set. On master it then runs the
-#                   release gate (D46): "press Develop first" (exit 2) skips every target with a
-#                   warning and a green run; any other gate failure fails plan.
+#                   release gate (D46) with --require-e2e: "press Develop first" (exit 2) skips
+#                   every target with a warning and a green run; any other gate failure fails plan.
 #                   In a dry run the job is named `plan (dry run)`, so the gate never counts it.
 #   backend         supabase link; migration list (remote-only history fails, D23); db push;
 #                   functions deploy; with supabase/email.json, the auth email sync
 #                   (scripts/auth_email.py, INF-2422).
-#   app             Doppler EXPO_PUBLIC_* -> the EAS environment, expo.version = version, then
-#                   scripts/cd_app.py per platform: OTA (every run; the fingerprint runtime
-#                   version keeps it to matching installs, INF-2403) -> eas build --local in a
-#                   Studio slot (D37) -> Firebase / store submit (D44). No eas upload. With e2e
-#                   it also provides the e2e-<env> test build as artifact e2e-app-<platform>
-#                   (D45). With the e2e box it builds that and publishes nothing (INF-2444).
-#   web             doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy.
+#   build / <p>     Doppler EXPO_PUBLIC_* -> the EAS environment, expo.version = version, then
+#                   `cd_app.py build`: eas build --local in a Studio slot (D37) of the store
+#                   and installable builds and the e2e-<env> test build of this platform only;
+#                   uploads them (cd-app-<env>-<p>, e2e-app-<p>, e2e-app-ios-device).
+#   e2e / <p>       e2e-maestro.yml on this run's test build (master: flows tagged smoke).
+#   app / <p>       on the platform's publish runner, after its e2e passed: `cd_app.py publish`:
+#                   OTA (fingerprint runtime version, INF-2403) -> Firebase / store submit (D44)
+#                   of the downloaded builds -> Deployed.
+#   build / web     doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy
+#                   --prod --skip-domain (staged; the domains keep the previous deployment).
+#   e2e / web       e2e-maestro.yml against the staged deployment's URL.
+#   web             vercel promote of the staged deployment.
 #   storybook       <storybook_build_command>, vercel deploy storybook-static.
-#   e2e             e2e-maestro.yml for exactly the ticked targets (INF-2444): the app
-#                   platforms on this run's test builds, web on the deployed site
-#                   (vars.WEB_URL). The e2e box makes the run test-only: the app is built
-#                   but not published (no OTA, Firebase, store or Deployed step) and web is
-#                   not deployed; with no app or web ticked it does nothing. skip_e2e turns
-#                   e2e off. master runs only flows tagged smoke.
+#
+# skip_e2e (emergency) skips every e2e job and publishes without it; the production gate still
+# needs a green develop e2e, so such a develop deploy cannot be released. The old e2e and
+# e2e_platforms inputs are ignored with a warning.
 #
 # The production gate proves a develop deploy from these jobs (INF-2151 D10): a real `plan`,
 # at least one of backend, app, web succeeded and none failed; tested is every `e2e / *` job
-# green. The app job counts only when its `Deployed` step ran: a test-only run (e2e ticked)
-# builds without publishing and skips it.
+# green. An app job counts only when its `Deployed` step ran.
 #
-# A failed backend skips app, web and e2e. storybook waits for web but runs whatever web's
-# result, and its own failure blocks nothing (R14). e2e runs only when app, and web if
-# ticked, succeeded.
+# A failed backend skips every build, e2e and publish job. storybook waits for web but runs
+# whatever web's result, and its own failure blocks nothing (R14).
 # dry_run (self-test): every job prints its commands and writes nothing (no deploy, build,
-# upload or sync); the e2e job is skipped.
+# upload or sync); the e2e jobs are skipped and the publish jobs print their commands.
 #
 # GitHub Environments develop and master hold the deploy values (D14, D22.4):
 #   secrets  EXPO_TOKEN, DOPPLER_TOKEN, VERCEL_TOKEN, SUPABASE_ACCESS_TOKEN,
@@ -135,7 +137,7 @@ on:
         type: string
         default: "npm run storybook:build"
       e2e:
-        description: "Run e2e without publishing (a re-test). Publishing app or web runs e2e anyway (INF-2396)"
+        description: "Deprecated and ignored (INF-2455): every ticked app platform and web runs its e2e before it publishes"
         type: boolean
         default: false
       skip_e2e:
@@ -143,22 +145,30 @@ on:
         type: boolean
         default: false
       e2e_platforms:
-        description: "e2e platforms: android, ios, web (comma-separated). Empty: the app platforms when app runs, web when web runs"
+        description: "Deprecated and ignored (INF-2455): e2e covers exactly the ticked app platforms and web"
         type: string
         default: ""
       e2e_flows:
         type: string
         default: ".maestro"
       build_runner_ios:
-        description: "Runner for app / ios (INF-2444); empty: eas_runner, else mac-studio-build-ios"
+        description: "Runner for build / ios (INF-2444); empty: eas_runner, else mac-studio-build-ios"
         type: string
         default: ""
       build_runner_android:
-        description: "Runner for app / android (INF-2444); empty: eas_runner, else mac-studio-build-android"
+        description: "Runner for build / android (INF-2444); empty: eas_runner, else mac-studio-build-android"
+        type: string
+        default: ""
+      publish_runner_ios:
+        description: "Runner for app / ios, the publish after e2e (INF-2455); empty: eas_runner, else mac-studio-publish-ios"
+        type: string
+        default: ""
+      publish_runner_android:
+        description: "Runner for app / android, the publish after e2e (INF-2455); empty: eas_runner, else mac-studio-publish-android"
         type: string
         default: ""
       eas_runner:
-        description: "Runner for both app jobs when build_runner_<platform> is empty (ubuntu-latest works for dry runs)"
+        description: "Runner for the build and publish jobs when their platform input is empty (ubuntu-latest works for dry runs)"
         type: string
         default: ""
       node_version:
@@ -299,15 +309,15 @@ jobs:
           APP: ${{ inputs.app }}
           WEB: ${{ inputs.web }}
           STORYBOOK: ${{ inputs.storybook }}
-          E2E: ${{ inputs.e2e }}
         run: |
+          # The e2e box is gone (INF-2455): it never counts as a target of its own.
           python3 "$CD_SCRIPTS/cd_plan.py" validate --environment "$ENVIRONMENT" --tag "$TAG" \
             --ref "$REF" --fallback-sha "$FALLBACK_SHA" \
-            "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
+            "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=false"
 
-      # INF-2444: e2e tests exactly the ticked targets: app the app platforms, web the deployed
-      # site. The e2e box adds nothing; it makes the run test-only (see the app and web jobs).
-      # skip_e2e turns it off. e2e_platforms, when set, overrides the platform list.
+      # INF-2455: e2e tests exactly the ticked targets, on this run's builds, before they
+      # publish: app the app platforms, web the staged deployment. skip_e2e turns it off.
+      # The old e2e and e2e_platforms inputs are ignored.
       - name: e2e targets
         id: e2e
         env:
@@ -318,11 +328,13 @@ jobs:
           PLATFORMS: ${{ inputs.platforms }}
           OVERRIDE: ${{ inputs.e2e_platforms }}
         run: |
+          if [ "$E2E" = "true" ] || [ -n "$OVERRIDE" ]; then
+            echo "::warning::the e2e and e2e_platforms inputs are ignored (INF-2455): drop the e2e box from this button; every ticked target runs its e2e before it publishes"
+          fi
           list=()
           if [ "$APP" = "true" ]; then list+=("$PLATFORMS"); fi
           if [ "$WEB" = "true" ]; then list+=(web); fi
           platforms=$(IFS=,; echo "${list[*]}")
-          if [ -n "$OVERRIDE" ]; then platforms="$OVERRIDE"; fi
           run=false
           if [ "$SKIP" != "true" ] && [ -n "$platforms" ]; then run=true; fi
           {
@@ -441,10 +453,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           SHA: ${{ steps.version.outputs.sha }}
           VERSION: ${{ steps.version.outputs.version }}
-          REQUIRE_E2E: ${{ steps.e2e.outputs.run }}
         run: |
-          args=(--sha "$SHA" --version "$VERSION")
-          if [ "$REQUIRE_E2E" = "true" ]; then args+=(--require-e2e); fi
+          # INF-2455: a release always needs a green develop e2e on the tested commit, so a
+          # develop deploy made with skip_e2e can never be released.
+          args=(--sha "$SHA" --version "$VERSION" --require-e2e)
           set +e
           python3 "$CD_SCRIPTS/../.github/actions/release-gate/gate.py" "${args[@]}" 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
           code=${PIPESTATUS[0]}
@@ -598,10 +610,11 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 "$CD_SCRIPTS/auth_email.py" "${args[@]}"
 
-  # One job per platform, `app / ios` and `app / android` (INF-2444), each on its own Studio
-  # runner. With the e2e box it only builds: e2e needs this commit's test build.
-  app:
-    name: app / ${{ matrix.platform }}
+  # One build job per platform, `build / ios` and `build / android` (INF-2444, INF-2455), each
+  # on its own Studio runner. It builds and uploads every binary; nothing is published until
+  # that platform's e2e passed (`app / <platform>` below).
+  build:
+    name: build / ${{ matrix.platform }}
     needs: [plan, backend]
     if: ${{ !failure() && !cancelled() && inputs.app && needs.plan.outputs.environment != '' }}
     strategy:
@@ -612,7 +625,7 @@ jobs:
     timeout-minutes: 180
     environment: ${{ needs.plan.outputs.environment }}
     outputs:
-      # Each leg sets only its own key, so e2e for one platform waits on that build alone.
+      # Each leg sets only its own key, so e2e and publish for one platform wait on that build alone.
       built_android: ${{ steps.built.outputs.built_android }}
       built_ios: ${{ steps.built.outputs.built_ios }}
     defaults:
@@ -761,8 +774,10 @@ jobs:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          NEED_PLAY: ${{ inputs.app && !inputs.e2e && inputs.store_submit && needs.plan.outputs.environment == 'master' && matrix.platform == 'android' }}
-          NEED_FIREBASE: ${{ inputs.app && !inputs.e2e && inputs.firebase_groups != '' }}
+          # The build needs only the ASC key (ad hoc profiles); Play and Firebase keys are the
+          # publish job's (INF-2455).
+          NEED_PLAY: "false"
+          NEED_FIREBASE: "false"
         run: |
           umask 077
           creds="$RUNNER_TEMP/cd-creds"
@@ -820,9 +835,10 @@ jobs:
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
           MESSAGE: ${{ needs.plan.outputs.message }}
           PLATFORMS: ${{ matrix.platform }}
-          APP: ${{ inputs.app && !inputs.e2e }}
+          APP: ${{ inputs.app }}
           E2E: ${{ needs.plan.outputs.e2e }}
-          E2E_PLATFORMS: ${{ needs.plan.outputs.e2e_platforms }}
+          # D7: only this job's platform; the other platform's e2e build is its own job's.
+          E2E_PLATFORMS: ${{ matrix.platform }}
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
@@ -833,7 +849,7 @@ jobs:
           for name in EXPO_ASC_KEY_ID EXPO_ASC_ISSUER_ID EXPO_APPLE_TEAM_ID EXPO_APPLE_TEAM_TYPE; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
-          args=(run --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORMS"
+          args=(build --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORMS"
             --app "$APP" --e2e "$E2E" --e2e-platforms "$E2E_PLATFORMS" --store-submit "$STORE_SUBMIT"
             --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK"
             --android-version-floor "$ANDROID_VERSION_FLOOR"
@@ -858,7 +874,7 @@ jobs:
       # so a blip does not fail a finished build and force a ~40 min rebuild.
       - name: Upload Android test build
         id: e2e_upload_android
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'android') && matrix.platform == 'android'
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'android'
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -883,7 +899,7 @@ jobs:
 
       - name: Upload iOS test build
         id: e2e_upload_ios
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'ios') && matrix.platform == 'ios'
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -911,7 +927,7 @@ jobs:
       # when this run sent no IPA to Firebase.
       - name: Upload iOS device build
         id: e2e_upload_ios_device
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && contains(needs.plan.outputs.e2e_platforms, 'ios') && matrix.platform == 'ios'
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -934,10 +950,10 @@ jobs:
           retention-days: 7
           overwrite: true
 
-      # Bookkeeping only: the builds already reached testers, so a failed upload must not
-      # block the Deployed step below (INF-2284).
+      # Every binary the publish job sends (store build, Firebase build), after e2e passed.
       - name: Upload builds
-        if: always() && inputs.app && !inputs.e2e && !inputs.dry_run
+        id: builds_upload
+        if: ${{ !inputs.dry_run }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -945,30 +961,233 @@ jobs:
           path: |
             ${{ runner.temp }}/cd-out/
             !${{ runner.temp }}/cd-out/*/e2e/**
+            !${{ runner.temp }}/cd-out/*/e2e-device/**
             !${{ runner.temp }}/cd-out/*/npm-cache/**
-          if-no-files-found: ignore
+            !${{ runner.temp }}/cd-out/*/tmp-*/**
+          if-no-files-found: error
           retention-days: 14
 
+      - name: Wait before retrying the builds upload
+        if: steps.builds_upload.outcome == 'failure'
+        run: sleep 30
 
-      # The production gate counts the app job as a deploy only when this step succeeded
-      # (INF-2151 D10): a test-only run (e2e ticked) builds without publishing (INF-2444).
-      - name: Deployed
-        if: inputs.app && !inputs.e2e && !inputs.dry_run
-        run: echo "app distributed for ${{ needs.plan.outputs.environment }} (${{ matrix.platform }})"
+      - name: Retry builds upload
+        if: steps.builds_upload.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: cd-app-${{ needs.plan.outputs.environment }}-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/cd-out/
+            !${{ runner.temp }}/cd-out/*/e2e/**
+            !${{ runner.temp }}/cd-out/*/e2e-device/**
+            !${{ runner.temp }}/cd-out/*/npm-cache/**
+            !${{ runner.temp }}/cd-out/*/tmp-*/**
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
 
       - name: Built
         id: built
         run: echo "built_${{ matrix.platform }}=true" >> "$GITHUB_OUTPUT"
-  web:
-    name: web
+  # INF-2455: `app / ios` and `app / android` publish this run's builds (OTA, Firebase, store
+  # submit) only after that platform's e2e passed, or with skip_e2e; each waits on its own
+  # build and e2e alone, on its own Studio publish runner. The production gate counts the job
+  # as a deploy only when its Deployed step succeeded (INF-2151 D10), so the name stays `app`.
+  app_ios:
+    name: app / ios
+    needs: [plan, build, e2e_ios]
+    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build.outputs.built_ios == 'true' && (needs.e2e_ios.result == 'success' || (needs.e2e_ios.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
+    runs-on: ${{ inputs.publish_runner_ios || inputs.eas_runner || 'mac-studio-publish-ios' }}
+    timeout-minutes: 60
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLATFORM: ios
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps: &publish_steps
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Prepare the Studio host
+        if: runner.os == 'macOS'
+        run: |
+          npm_cache="$HOME/Library/Caches/npm-runners/$RUNNER_NAME"
+          mkdir -p "$npm_cache"
+          echo "npm_config_cache=$npm_cache" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ runner.environment == 'github-hosted' && hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+
+      - name: Fetch cd scripts
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/cheunjm-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "CD_SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
+
+      # `eas update` exports the bundle from this checkout, so it needs the dependencies.
+      - name: Install dependencies
+        if: inputs.install_command != ''
+        env:
+          COMMAND: ${{ inputs.install_command }}
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Install eas-cli
+        run: |
+          npm install --prefix "$RUNNER_TEMP/eas-cli" --prefer-online --no-save --no-audit --no-fund "eas-cli@$EAS_CLI_VERSION" > /dev/null
+          bin="$RUNNER_TEMP/eas-cli/node_modules/.bin"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/eas" --version | grep -q "eas-cli/$EAS_CLI_VERSION " || { echo "::error::eas-cli $EAS_CLI_VERSION did not install"; exit 1; }
+
+      - uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4.0.1
+
+      - name: Check Doppler config
+        if: ${{ !inputs.dry_run }}
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          ENVIRONMENT: ${{ needs.plan.outputs.environment }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          config=$(doppler secrets get DOPPLER_CONFIG --plain)
+          if [ "$config" != "$ENVIRONMENT" ]; then
+            echo "::error::DOPPLER_TOKEN in the $ENVIRONMENT environment reads Doppler config $config, not $ENVIRONMENT: re-sync it with scripts/sync-secrets.py --repo $REPO --name DOPPLER_TOKEN"
+            exit 1
+          fi
+          echo "Doppler config: $config"
+
+      # The OTA must carry the same version as the build it updates (D44).
+      - name: Set expo.version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          printf '{"version": "%s"}\n' "$VERSION" > "$RUNNER_TEMP/cd-version.json"
+          python3 "$CD_SCRIPTS/sync_app_json.py" app.json "$RUNNER_TEMP/cd-version.json"
+
+      # The binaries `build / <platform>` made, at the paths cd_app.py expects.
+      - name: Download builds
+        if: ${{ !inputs.dry_run }}
+        uses: actions/download-artifact@v7
+        with:
+          name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
+          path: ${{ runner.temp }}/cd-out/${{ env.PLATFORM }}
+
+      - name: Write credentials
+        if: ${{ !inputs.dry_run }}
+        env:
+          ENVIRONMENT: ${{ needs.plan.outputs.environment }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          NEED_PLAY: ${{ inputs.store_submit && needs.plan.outputs.environment == 'master' && env.PLATFORM == 'android' }}
+          NEED_FIREBASE: ${{ inputs.firebase_groups != '' }}
+        run: |
+          umask 077
+          creds="$RUNNER_TEMP/cd-creds"
+          mkdir -p "$creds"
+          if [ -n "$ASC_API_KEY_P8" ]; then
+            printf '%s' "$ASC_API_KEY_P8" > "$creds/asc.p8"
+            echo "EXPO_ASC_API_KEY_PATH=$creds/asc.p8" >> "$GITHUB_ENV"
+          fi
+          if [ "$NEED_PLAY" = "true" ]; then
+            if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+              echo "::error::store_submit needs PLAY_SERVICE_ACCOUNT_JSON in the $ENVIRONMENT environment"
+              exit 1
+            fi
+            key="$(python3 "$CD_SCRIPTS/cd_app.py" submit-key-path --environment "$ENVIRONMENT")"
+            if [ -z "$key" ]; then
+              echo "::error::eas.json submit.$ENVIRONMENT.android has no serviceAccountKeyPath"
+              exit 1
+            fi
+            printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$creds/play.json"
+            mkdir -p "$(dirname "$key")"
+            ln -sfn "$creds/play.json" "$key"
+            echo "CD_PLAY_KEY_LINK=$key" >> "$GITHUB_ENV"
+          fi
+          if [ "$NEED_FIREBASE" = "true" ]; then
+            if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+              echo "::error::firebase_groups needs FIREBASE_SERVICE_ACCOUNT_JSON in the $ENVIRONMENT environment"
+              exit 1
+            fi
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$creds/firebase.json"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$creds/firebase.json" >> "$GITHUB_ENV"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/firebase-config" >> "$GITHUB_ENV"
+          fi
+
+      - name: Publish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          EXPO_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE }}
+          FIREBASE_APP_ID_ANDROID: ${{ vars.FIREBASE_APP_ID_ANDROID || vars.FIREBASE_APP_ID }}
+          FIREBASE_APP_ID_IOS: ${{ vars.FIREBASE_APP_ID_IOS }}
+          ENVIRONMENT: ${{ needs.plan.outputs.environment }}
+          MESSAGE: ${{ needs.plan.outputs.message }}
+          STORE_SUBMIT: ${{ inputs.store_submit }}
+          FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
+          SIDELOAD_APK: ${{ inputs.sideload_apk }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          for name in EXPO_ASC_KEY_ID EXPO_ASC_ISSUER_ID EXPO_APPLE_TEAM_ID EXPO_APPLE_TEAM_TYPE; do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          args=(publish --environment "$ENVIRONMENT" --message "$MESSAGE" --platforms "$PLATFORM"
+            --app true --store-submit "$STORE_SUBMIT"
+            --firebase-groups "$FIREBASE_GROUPS" --sideload-apk "$SIDELOAD_APK"
+            --out "$RUNNER_TEMP/cd-out")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python3 "$CD_SCRIPTS/cd_app.py" "${args[@]}"
+
+      - name: Remove credentials
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/cd-creds"
+          if [ -n "${CD_PLAY_KEY_LINK:-}" ]; then rm -f "$CD_PLAY_KEY_LINK"; fi
+
+      - name: Deployed
+        if: ${{ !inputs.dry_run }}
+        run: echo "app distributed for ${{ needs.plan.outputs.environment }} ($PLATFORM)"
+
+  app_android:
+    name: app / android
+    needs: [plan, build, e2e_android]
+    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build.outputs.built_android == 'true' && (needs.e2e_android.result == 'success' || (needs.e2e_android.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
+    runs-on: ${{ inputs.publish_runner_android || inputs.eas_runner || 'mac-studio-publish-android' }}
+    timeout-minutes: 60
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLATFORM: android
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps: *publish_steps
+
+  # INF-2455: `build / web` stages a production deployment without its domains, e2e tests
+  # that deployment, and `web` promotes it to the domains only after e2e passed.
+  build_web:
+    name: build / web
     needs: [plan, backend]
     if: ${{ !failure() && !cancelled() && inputs.web && needs.plan.outputs.environment != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ needs.plan.outputs.environment }}
     outputs:
-      # With the e2e box nothing deploys and e2e tests the live site (INF-2444).
-      url: ${{ steps.deploy.outputs.url || vars.WEB_URL }}
+      # The staged deployment's own URL; the domains still serve the previous one.
+      url: ${{ steps.deploy.outputs.url }}
     defaults:
       run:
         working-directory: ${{ inputs.working_directory }}
@@ -997,22 +1216,22 @@ jobs:
         run: |
           printf '[dry run] doppler run -- %s\n' "$BUILD_COMMAND"
           if [ -n "$POSTBUILD_COMMAND" ]; then printf '[dry run] %s\n' "$POSTBUILD_COMMAND"; fi
-          printf '[dry run] npx --yes %s deploy %s --prod --yes\n' "$VERCEL_CLI" "$OUTPUT_DIR"
+          printf '[dry run] npx --yes %s deploy %s --prod --skip-domain --yes\n' "$VERCEL_CLI" "$OUTPUT_DIR"
 
       - name: Install dependencies
-        if: ${{ !inputs.dry_run && !inputs.e2e && inputs.install_command != '' }}
+        if: ${{ !inputs.dry_run && inputs.install_command != '' }}
         env:
           COMMAND: ${{ inputs.install_command }}
         run: bash -euo pipefail -c "$COMMAND"
 
       - uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4.0.1
-        if: ${{ !inputs.dry_run && !inputs.e2e }}
+        if: ${{ !inputs.dry_run }}
 
       # A DOPPLER_TOKEN synced from the other environment's 1Password item builds with that
       # environment's values (aramiclaw v1.1.0 shipped develop's API URL, INF-2376). Each
       # app's Doppler configs are named after the GitHub Environments, so they must match.
       - name: Check Doppler config
-        if: ${{ !inputs.dry_run && !inputs.e2e }}
+        if: ${{ !inputs.dry_run }}
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
@@ -1027,19 +1246,19 @@ jobs:
 
       # EXPO_PUBLIC_* values are inlined at build time, so the build runs under Doppler.
       - name: Build
-        if: ${{ !inputs.dry_run && !inputs.e2e }}
+        if: ${{ !inputs.dry_run }}
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
         run: doppler run -- bash -euo pipefail -c "$BUILD_COMMAND"
 
       - name: Post-build
-        if: ${{ !inputs.dry_run && !inputs.e2e && inputs.web_postbuild_command != '' }}
+        if: ${{ !inputs.dry_run && inputs.web_postbuild_command != '' }}
         run: bash -euo pipefail -c "$POSTBUILD_COMMAND"
 
       # Source maps go to Sentry, never to the public site (INF-2430). Skipped when the app
       # does not use Sentry or the org token is missing; a failed upload only warns.
       - name: Sentry source maps
-        if: ${{ !inputs.dry_run && !inputs.e2e }}
+        if: ${{ !inputs.dry_run }}
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -1057,12 +1276,11 @@ jobs:
           find "$OUTPUT_DIR" -name '*.map' -delete
 
       # Each environment has its own Vercel project, so every deploy is --prod. Without a
-      # project ID vercel would link (or create) a project, so it is required.
-      # e2e tests the stable alias (vars.WEB_URL) rather than the per-deploy URL, which can sit
-      # behind Vercel deployment protection (INF-2396).
+      # project ID vercel would link (or create) a project, so it is required. --skip-domain
+      # keeps the domains on the previous deployment until `web` promotes this one (INF-2455).
       - name: Deploy
         id: deploy
-        if: ${{ !inputs.dry_run && !inputs.e2e }}
+        if: ${{ !inputs.dry_run }}
         env:
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -1072,10 +1290,36 @@ jobs:
             echo "::error::web needs secret VERCEL_TOKEN and variables VERCEL_ORG_ID, VERCEL_PROJECT_ID in the $ENVIRONMENT environment"
             exit 1
           fi
-          url="$(npx --yes "$VERCEL_CLI" deploy "$OUTPUT_DIR" --prod --yes)"
-          echo "Deployed $url"
-          echo "- **web:** $url" >> "$GITHUB_STEP_SUMMARY"
-          echo "url=${WEB_URL:-$url}" >> "$GITHUB_OUTPUT"
+          url="$(npx --yes "$VERCEL_CLI" deploy "$OUTPUT_DIR" --prod --skip-domain --yes)"
+          echo "Staged $url"
+          echo "- **web (staged):** $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  web:
+    name: web
+    needs: [plan, build_web, e2e_web]
+    if: ${{ !cancelled() && inputs.web && needs.plan.outputs.environment != '' && needs.build_web.result == 'success' && (needs.e2e_web.result == 'success' || (needs.e2e_web.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      # Named Deploy: the production gate reads web's `Deploy` step as proof it published.
+      - name: Deploy
+        env:
+          URL: ${{ needs.build_web.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            printf '[dry run] npx --yes %s promote <staged url> --yes\n' "$VERCEL_CLI"
+            exit 0
+          fi
+          npx --yes "$VERCEL_CLI" promote "$URL" --yes
+          echo "Promoted $URL"
+          echo "- **web:** $URL promoted" >> "$GITHUB_STEP_SUMMARY"
 
   storybook:
     name: storybook
@@ -1141,8 +1385,8 @@ jobs:
   # waits only on its own build or deploy (INF-2444).
   e2e_android:
     name: e2e
-    needs: [plan, app]
-    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && contains(needs.plan.outputs.e2e_platforms, 'android') && needs.app.outputs.built_android == 'true' }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build.outputs.built_android == 'true' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
@@ -1156,8 +1400,8 @@ jobs:
 
   e2e_ios:
     name: e2e
-    needs: [plan, app]
-    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && contains(needs.plan.outputs.e2e_platforms, 'ios') && needs.app.outputs.built_ios == 'true' }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build.outputs.built_ios == 'true' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
@@ -1171,14 +1415,14 @@ jobs:
 
   e2e_web:
     name: e2e
-    needs: [plan, web]
-    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && contains(needs.plan.outputs.e2e_platforms, 'web') && needs.web.result == 'success' }}
+    needs: [plan, build_web]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build_web.result == 'success' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
       platforms: web
       app-artifact: e2e-app
-      web-url: ${{ needs.web.outputs.url }}
+      web-url: ${{ needs.build_web.outputs.url }}
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}

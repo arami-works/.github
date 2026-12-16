@@ -27,12 +27,8 @@ on:
         description: "Deploy Storybook"
         type: boolean
         default: false
-      e2e:
-        description: "Test only: build and run e2e for the ticked boxes, publish and deploy nothing (each ticked box runs its own e2e anyway)"
-        type: boolean
-        default: false
       skip_e2e:
-        description: "Deploy without e2e (emergency only)"
+        description: "Publish without e2e (emergency only; production refuses a develop deploy made this way)"
         type: boolean
         default: false
 
@@ -68,6 +64,5 @@ jobs:
       platforms: ${{ inputs.android && inputs.ios && 'android,ios' || inputs.ios && 'ios' || 'android' }}
       web: ${{ inputs.web }}
       storybook: ${{ inputs.storybook }}
-      e2e: ${{ inputs.e2e }}
       skip_e2e: ${{ inputs.skip_e2e }}
       # firebase_groups: testers

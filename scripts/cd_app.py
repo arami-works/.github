@@ -60,6 +60,8 @@ PLATFORMS = ("android", "ios")
 # retries, RETRY_PAUSE_SECONDS apart, so a blip does not throw away a 30-minute build.
 NETWORK_RETRIES = 2
 RETRY_PAUSE_SECONDS = 30
+# Where Xcode (fastlane gym, under `eas build --local`) leaves each iOS archive (INF-2443).
+XCODE_ARCHIVES = Path.home() / "Library" / "Developer" / "Xcode" / "Archives"
 
 
 class AppError(Exception):
@@ -101,6 +103,8 @@ class Step:
     # emptied, then passed as TMPDIR: Metro caches transforms in os.tmpdir() and its key
     # ignores EXPO_PUBLIC_* values, so a shared cache ships another environment's (INF-2236)
     tmpdir: str = ""
+    # iOS device builds: delete the .xcarchives the step made once it exits (INF-2443)
+    clean_archives: bool = False
 
 
 # --- eas.json -------------------------------------------------------------------------
@@ -222,6 +226,9 @@ def _build(
         argv,
         output=path,
         tmpdir=str(Path(path).parent / f"tmp-{profile_name}"),
+        # A simulator build makes no archive.
+        clean_archives=platform == "ios"
+        and not (profile.get("ios") or {}).get("simulator"),
     )
 
 
@@ -740,6 +747,24 @@ def _summary(line: str) -> None:
             fh.write(line + "\n")
 
 
+def _archives() -> set:
+    if not XCODE_ARCHIVES.is_dir():
+        return set()
+    return set(XCODE_ARCHIVES.glob("*/*.xcarchive"))
+
+
+def _delete_new_archives(before: set) -> None:
+    """Delete the archives made since `before` (a build's dSYMs were uploaded during it),
+    and day folders left empty. A large archive pile filled the Studio's disk (INF-2443)."""
+    for archive in sorted(_archives() - before):
+        shutil.rmtree(archive, ignore_errors=True)
+        print(f"deleted Xcode archive {archive}", flush=True)
+        try:
+            archive.parent.rmdir()
+        except OSError:
+            pass  # the day folder still holds other archives
+
+
 def real_runner(step: Step):
     if step.output:
         Path(step.output).parent.mkdir(parents=True, exist_ok=True)
@@ -750,7 +775,12 @@ def real_runner(step: Step):
         env = {**os.environ, "TMPDIR": step.tmpdir}
         print(f"TMPDIR={step.tmpdir} (empty)", flush=True)
     print(f"$ {shlex.join(step.argv)}", flush=True)
-    return subprocess.run(step.argv, env=env).returncode
+    before = _archives() if step.clean_archives else set()
+    try:
+        return subprocess.run(step.argv, env=env).returncode
+    finally:
+        if step.clean_archives:
+            _delete_new_archives(before)
 
 
 def dry_runner(step: Step):

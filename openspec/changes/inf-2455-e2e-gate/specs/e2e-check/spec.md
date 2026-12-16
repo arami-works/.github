@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Local e2e before ready
-On a pull request that is not a draft and changes a file matching `source_paths` and not `ignore_paths`, `e2e-check.yml` SHALL fail unless the body has a line starting `e2e: passed locally (` naming every platform the app has flows for (`ios`, `android`, `web`; a platform turned off by an empty path input is not required), or a waiver from "Waiver with a reason" covers the missing platforms. Draft PRs SHALL NOT be checked for the line. The caller SHALL re-run the check when the PR is marked ready.
+On a non-draft pull request that changes app source (`source_paths`, not `ignore_paths`), `e2e-check.yml` SHALL fail unless the body has a line starting `e2e: passed locally (` naming every platform that has flows, or a waiver covers the missing ones. Draft PRs SHALL NOT need the line, and the caller SHALL re-run the check when the PR is marked ready.
 
 #### Scenario: Ready without the line
 - **WHEN** a PR that changes `src/` and `.maestro/` is marked ready with no `e2e: passed locally` line
@@ -14,3 +14,7 @@ On a pull request that is not a draft and changes a file matching `source_paths`
 #### Scenario: Draft
 - **WHEN** the same PR is a draft
 - **THEN** the line is not required
+
+#### Scenario: Platform without flows
+- **WHEN** the caller passes `web_paths: ""` and the body says `e2e: passed locally (ios, android)`
+- **THEN** the check passes

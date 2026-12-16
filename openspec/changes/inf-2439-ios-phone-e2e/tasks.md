@@ -5,7 +5,7 @@
 - [x] 1.3 `e2e-maestro.yml`: inputs `ios-prefer-real-device`, `apple-team-id`, `maestro-runner-version`; `Pick iOS device` with profile check and waiting lock; skip simulator steps on a phone; install maestro-runner (sha256, telemetry off); default test command and retry on the phone; `Release phone`
 - [x] 1.4 `e2e-maestro.yml` Android: wait for a locked phone instead of skipping
 - [x] 1.5 `CLAUDE.md`; actionlint and script tests pass (main specs sync at archive)
-- [ ] 1.6 Local check: starlog and giveandtake full suites on the iPhone with maestro-runner and the develop IPAs
+- [x] 1.6 Local check: starlog and giveandtake full suites on the iPhone with maestro-runner and the develop IPAs
 
 ## 2. Callers
 
@@ -14,5 +14,5 @@
 
 ## 3. Rollout
 
-- [ ] 3.1 Merge, move `v2`; Develop with e2e on starlog runs iOS on the iPhone, giveandtake too
-- [ ] 3.2 Close INF-2439
+- [x] 3.1 Merge, move `v2`; Develop with e2e on starlog runs iOS on the iPhone, giveandtake too
+- [x] 3.2 Close INF-2439

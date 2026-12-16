@@ -1,0 +1,23 @@
+## 1. cd.yml: build, e2e, publish
+
+- [ ] 1.1 Split `app` into `build / <platform>` (builds, uploads binaries and e2e artifacts, no publish) and `app / <platform>` (downloads, OTA, Firebase, store submit, `Deployed`), `needs` its e2e; `scripts/cd_app.py` gains `build` and `publish` subcommands; tests in `scripts/test_cd_app.py`
+- [ ] 1.2 e2e jobs need `build / <platform>`; run whenever the platform is ticked and `skip_e2e` is off; publish jobs run on e2e success or skipped-by-`skip_e2e`
+- [ ] 1.3 Web: `build / web` deploys a preview and outputs its URL, `e2e / web` tests it, `web` promotes it
+- [ ] 1.4 `e2e`/`e2e_platforms` inputs deprecated and ignored with a `plan` warning; master gate always `--require-e2e`
+- [ ] 1.5 Self-test `cd-develop` dry run and fixtures updated; `python3 -m unittest discover -s scripts -p 'test_*.py'` and actionlint green
+
+## 2. e2e-check
+
+- [ ] 2.1 `scripts/e2e_check.py`: on non-draft PRs require `e2e: passed locally (<platforms>)` or a waiver; tests in `scripts/test_e2e_check.py`
+- [ ] 2.2 `fixtures/callers/e2e-check.yml` adds `ready_for_review` to its triggers; PR template gains the line
+
+## 3. Docs and release
+
+- [ ] 3.1 `CLAUDE.md` rows for `cd.yml`, `e2e-check.yml`, caller templates; `fixtures/callers/develop.yml` and `production.yml` drop the e2e box
+- [ ] 3.2 Minor changeset; release; `v2` moves
+
+## 4. Callers and rule (other repos)
+
+- [ ] 4.1 aramiclaw, starlog, giveandtake, arami: drop the `e2e` box from Develop and Production, add `ready_for_review` to the E2E check trigger, PR template line (empty changesets)
+- [ ] 4.2 dotfiles org rule `agents/org/rules/workflow/local-e2e-before-ready.md`: run the affected flows locally before `gh pr ready` and write the line
+- [ ] 4.3 Verify: starlog Develop with ios+android ticked publishes only after both e2e pass; a PR marked ready without the line fails `e2e / check`

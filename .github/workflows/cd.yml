@@ -1079,7 +1079,7 @@ jobs:
       # cd-out, or the files land in cd-out/<platform>/<platform>/ (INF-2467).
       - name: Download builds
         if: ${{ !inputs.dry_run }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
           path: ${{ runner.temp }}/cd-out

@@ -1074,13 +1074,15 @@ jobs:
           printf '{"version": "%s"}\n' "$VERSION" > "$RUNNER_TEMP/cd-version.json"
           python3 "$CD_SCRIPTS/sync_app_json.py" app.json "$RUNNER_TEMP/cd-version.json"
 
-      # The binaries `build / <platform>` made, at the paths cd_app.py expects.
+      # The binaries `build / <platform>` made, at the paths cd_app.py expects. The artifact
+      # is cd-out/ uploaded from its root, so it already holds <platform>/: download into
+      # cd-out, or the files land in cd-out/<platform>/<platform>/ (INF-2467).
       - name: Download builds
         if: ${{ !inputs.dry_run }}
         uses: actions/download-artifact@v7
         with:
           name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
-          path: ${{ runner.temp }}/cd-out/${{ env.PLATFORM }}
+          path: ${{ runner.temp }}/cd-out
 
       - name: Write credentials
         if: ${{ !inputs.dry_run }}

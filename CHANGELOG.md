@@ -1,5 +1,11 @@
 # .github
 
+## 2.15.0
+
+### Minor Changes
+
+- [#336](https://github.com/arami-works/.github/pull/336) [`45ce7a9`](https://github.com/arami-works/.github/commit/45ce7a99024b7c72a09b60ec43657f7ac0ec7ac2) Thanks [@cheunjm](https://github.com/cheunjm)! - OTA guard (INF-2475): the `ota-check.yml` PR check (`ota / fingerprint`) fails a native change without a minor changeset, `cd.yml` refuses a patch release whose native fingerprint differs from the last release of its major.minor, and a master X.Y.0 app release reminds you to press Update policy.
+
 ## 2.14.2
 
 ### Patch Changes

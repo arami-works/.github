@@ -48,8 +48,20 @@ jobs:
           version: ${{ inputs.supabase_version }}
       # Database and Auth only (RLS tests use auth.users and auth.uid()); the mail container
       # is left in since its name changed between CLI versions.
+      # Supabase's local ports (58xxx in most apps) sit inside the Linux ephemeral range, so an
+      # outgoing connection can hold one when a container binds it ("address already in use",
+      # INF-2499). Retry up to 3 times, clearing the half-started stack in between.
       - name: Apply migrations
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postgres-meta
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postgres-meta; then
+              exit 0
+            fi
+            echo "::warning::supabase start failed (attempt $attempt of 3)"
+            supabase stop --no-backup || true
+            sleep 5
+          done
+          exit 1
       - name: Lint the schema
         if: inputs.lint
         run: supabase db lint --level warning --fail-on warning

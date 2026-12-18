@@ -6,11 +6,13 @@
 #               `migration_paths` it also runs the migration checks (D3).
 #   db          `db / supabase`: migrations, schema lint, pgTAP tests, generated types (INF-2415)
 #   stories     `stories / vitest`: every Storybook story and play function in Chromium
+#   ota         `ota / fingerprint` (Expo apps): a native change needs a minor changeset (INF-2475)
 #   changeset   `changeset / check`, a required check: keep the job id
 #   decisions   decision-log dispatch when a feat/ or fix/ PR merges (D4)
 #
 # Drop `migration_paths` and `db` in a repo without Supabase migrations. Every check here is
-# required: list `db / supabase` and `stories / vitest` in the repo's `extra_checks`.
+# required: list `db / supabase`, `stories / vitest` and `ota / fingerprint` in the repo's
+# `extra_checks`. Drop `ota` in a repo that is not an Expo app.
 name: PR
 
 on:
@@ -49,6 +51,15 @@ jobs:
     uses: arami-works/.github/.github/workflows/stories.yml@v2
     with:
       check_command: npm run stories:check
+
+  # The OTA runtime is the version's major.minor (INF-2473): a patch ships over the air, so
+  # it must not change the native side. Check: ota / fingerprint.
+  ota:
+    if: github.event.action != 'closed'
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/ota-check.yml@v2
+    secrets: inherit
 
   changeset:
     if: github.event.action != 'closed'

@@ -261,6 +261,44 @@ jobs:
       ignore_pending_migrations: true
       web: true
 
+  # INF-2475: fixtures/expo-patch releases 1.0.1 on develop, so the OTA guard runs. The stub
+  # stands in for fingerprinting v1.0.0 and this commit: a changed native source must fail
+  # plan, an unchanged one must pass. cd-develop (1.1.0) proves a store release skips it.
+  cd-ota-guard:
+    permissions:
+      contents: read
+      checks: read
+    uses: ./.github/workflows/cd.yml
+    with:
+      environment: develop
+      dry_run: true
+      working_directory: fixtures/expo-patch
+      install_command: ""
+      eas_runner: ubuntu-latest
+      scripts_ref: ${{ github.event.pull_request.head.sha }}
+      app: true
+      platforms: android
+      skip_e2e: true
+      fingerprint_stub: fingerprint/changed
+      expect_failure: "native change in a patch release"
+
+  cd-ota-guard-unchanged:
+    permissions:
+      contents: read
+      checks: read
+    uses: ./.github/workflows/cd.yml
+    with:
+      environment: develop
+      dry_run: true
+      working_directory: fixtures/expo-patch
+      install_command: ""
+      eas_runner: ubuntu-latest
+      scripts_ref: ${{ github.event.pull_request.head.sha }}
+      app: true
+      platforms: android
+      skip_e2e: true
+      fingerprint_stub: fingerprint/same
+
   # expect_failure must never turn a failed guard into a pass on a real run. A called
   # workflow's failure cannot be inverted here, so this checks cd.yml's three conditions.
   cd-expect-failure-dry-only:
@@ -271,7 +309,7 @@ jobs:
         run: |
           f=.github/workflows/cd.yml
           n="$(grep -cF "continue-on-error: "'$'"{{ inputs.expect_failure != '' && inputs.dry_run }}" "$f")"
-          [ "$n" -eq 2 ] || { echo "::error::expected 2 dry_run-gated continue-on-error lines, found $n"; exit 1; }
+          [ "$n" -eq 3 ] || { echo "::error::expected 3 dry_run-gated continue-on-error lines, found $n"; exit 1; }
           if grep -F "continue-on-error" "$f" | grep -F "expect_failure" | grep -vqF "&& inputs.dry_run"; then
             echo "::error::a continue-on-error on expect_failure is not gated on dry_run"; exit 1
           fi

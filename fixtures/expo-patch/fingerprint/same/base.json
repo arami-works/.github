@@ -1,0 +1,13 @@
+{
+ "hash": "aaaa",
+ "sources": [
+  {
+   "key": "expoConfig",
+   "hash": "c1"
+  },
+  {
+   "key": "package.json",
+   "hash": "p1"
+  }
+ ]
+}

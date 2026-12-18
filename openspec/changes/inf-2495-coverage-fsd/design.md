@@ -11,7 +11,8 @@
 | D5 | All four apps run at the same time, one agent team per app. | Jace |
 | D6 | Linter is Steiger (`@feature-sliced/steiger-plugin`), run from each app's `lint` script. | ai |
 | D7 | conventions and `expo-app-template` change before the app branches start, so every app migrates to one written target. | ai |
-| D8 | Each app's `test` script stays `jest`; coverage is turned on in `jest.config.js` (`collectCoverage`, `coverageReporters: ["text-summary","lcov","json-summary"]`, `coverageDirectory: "coverage"`), so `ci.yml`'s default test command and local runs both enforce it. | ai |
+| D8 (superseded by D9) | Each app's `test` script stays `jest`; coverage is turned on in `jest.config.js` (`collectCoverage`, `coverageReporters: ["text-summary","lcov","json-summary"]`, `coverageDirectory: "coverage"`), so `ci.yml`'s default test command and local runs both enforce it. | ai |
+| D9 | Supersedes D8: tool config lives in `@aramiworks/expo-config` (conventions: change config in the package, not per app). `createJestConfig(__dirname, { coverage: true, coverageExclude })` adds the gate and reporters; it is opt-in, so an app turns it on in its own big PR. `@aramiworks/expo-config/steiger` exports `createSteigerConfig(fsd, { ignores })`. Apps keep only a one-line `jest.config.js` and `steiger.config.mjs`. | ai |
 
 ## Layer mapping (Expo Router)
 

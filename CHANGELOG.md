@@ -1,5 +1,11 @@
 # .github
 
+## 2.14.2
+
+### Patch Changes
+
+- [#334](https://github.com/arami-works/.github/pull/334) [`d6ce801`](https://github.com/arami-works/.github/commit/d6ce801e5a1440b41ff580dbfa286e5c13910ed7) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro web: reach a protected *.vercel.app deployment through the Vercel project's automation bypass cookie (E2E_STORAGE_STATE).
+
 ## 2.14.1
 
 ### Patch Changes

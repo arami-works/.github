@@ -203,5 +203,92 @@ class E2ECheckTest(unittest.TestCase):
         self.assertPasses(["docs/a.md"], PR_DRAFT="false")
 
 
+COVERAGE_STEP = "Every testID has an e2e flow"
+COVERAGE = _block(
+    LINES, next(i for i, line in enumerate(LINES) if COVERAGE_STEP in line)
+)
+
+
+def run_coverage(files: dict[str, str], **env: str) -> subprocess.CompletedProcess:
+    """Runs the coverage step in a throwaway app holding `files` (path -> content)."""
+    with tempfile.TemporaryDirectory() as d:
+        for f, content in files.items():
+            p = Path(d, f)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+        return subprocess.run(
+            ["bash", "-e", "-c", COVERAGE],
+            cwd=d,
+            env={
+                **os.environ,
+                "NATIVE_PATHS": DEFAULTS["NATIVE_PATHS"],
+                "WEB_PATHS": DEFAULTS["WEB_PATHS"],
+                **env,
+            },
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+
+
+SCREEN = {"src/Home.tsx": '<View testID="home-screen" /><Row testID={`row-${id}`} />'}
+NATIVE = {
+    ".maestro/flows/home.yaml": "- assertVisible:\n    id: home-screen\n- tapOn:\n    id: row-1\n"
+}
+WEB = {"e2e/web/home.spec.ts": 'getByTestId("home-screen"); getByTestId("row-1");'}
+
+
+class E2ECoverageTest(unittest.TestCase):
+    """INF-2496: every testID in app/ and src/ is reached by both suites or listed as uncovered."""
+
+    def passes(self, files, **env):
+        r = run_coverage(files, **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def fails(self, files, **env):
+        r = run_coverage(files, **env)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def test_covered_on_both_passes(self):
+        out = self.passes({**SCREEN, **NATIVE, **WEB})
+        self.assertIn("2 of 2 testIDs reached", out)
+
+    def test_missing_on_web_names_the_id(self):
+        out = self.fails({**SCREEN, **NATIVE})
+        self.assertIn('Web (Playwright): no e2e step reaches testID "home-screen"', out)
+        self.assertIn('testID "row-"', out)
+        self.assertNotIn("iOS and Android (Maestro): no e2e step", out)
+
+    def test_uncovered_entry_with_reason_passes(self):
+        listed = {"e2e/uncovered.json": '{"web": {"home-screen": "x", "row-": "y"}}'}
+        out = self.passes({**SCREEN, **NATIVE, **listed})
+        self.assertIn("0 of 2 testIDs reached, 2 listed as uncovered", out)
+
+    def test_stale_entry_fails(self):
+        listed = {"e2e/uncovered.json": '{"native": {"gone-id": "old"}}'}
+        out = self.fails({**SCREEN, **NATIVE, **WEB, **listed})
+        self.assertIn('"gone-id" is listed as uncovered but no longer exists', out)
+
+    def test_tests_stories_and_mocks_are_not_the_app(self):
+        files = {
+            "src/a.test.tsx": '<V testID="t1" />',
+            "src/b.stories.tsx": '<V testID="t2" />',
+            "src/p/S.states.tsx": '<V testID="t3" />',
+            "src/__mocks__/m.ts": '{ testID: "t4" }',
+            "src/storybook/f.tsx": '<V testID="t5" />',
+        }
+        self.assertIn("No testIDs", self.passes(files))
+
+    def test_platform_off(self):
+        out = self.passes({**SCREEN, **WEB}, NATIVE_PATHS="")
+        self.assertIn("iOS and Android (Maestro): check off for this repo.", out)
+
+    def test_object_style_testid(self):
+        out = self.fails({"app/x.tsx": 'const p = { testID: "sheet" };'})
+        self.assertIn('testID "sheet"', out)
+
+
 if __name__ == "__main__":
     unittest.main()

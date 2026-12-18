@@ -1,5 +1,11 @@
 # .github
 
+## 2.16.0
+
+### Minor Changes
+
+- [#340](https://github.com/arami-works/.github/pull/340) [`909a6d6`](https://github.com/arami-works/.github/commit/909a6d64bb27460e8c522b8ae759e48256b26994) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e coverage (INF-2496): `e2e / check` also fails when a `testID` in `app/` or `src/` is reached by neither the Maestro flows nor the Playwright specs and is not listed, with a reason, in `e2e/uncovered.json`, or when that list names a `testID` that no longer exists.
+
 ## 2.15.0
 
 ### Minor Changes

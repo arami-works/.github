@@ -153,6 +153,9 @@ on:
       E2E_TEST_ACCOUNTS:
         description: 'JSON {"android":{"email":"...","password":"..."},"ios":{...}}: each platform signs in with its own test account, exported as E2E_EMAIL and E2E_PASSWORD'
         required: false
+      VERCEL_TOKEN:
+        description: "web only: reads the Vercel project's automation bypass secret, so tests reach a protected *.vercel.app deployment (INF-2468)"
+        required: false
 
 permissions:
   contents: read
@@ -1425,6 +1428,56 @@ jobs:
           done
           echo "::error::Nothing answered at $E2E_DEVICE after 120s"
           exit 1
+
+      # cd.yml tests the staged deployment's own *.vercel.app URL, which Vercel Deployment
+      # Protection puts behind an SSO wall (INF-2468). With the project's "Protection Bypass for
+      # Automation" on, its secret buys a _vercel_jwt cookie for that host; the cookie goes into
+      # a Playwright storage state and E2E_STORAGE_STATE points at it (the app's config passes
+      # it as use.storageState). A cookie, not extraHTTPHeaders: a header would also go to the
+      # app's API hosts and fail their CORS checks. Skipped when the URL is not on vercel.app
+      # or VERCEL_TOKEN / VERCEL_PROJECT_ID are missing; no bypass secret only warns.
+      - name: Vercel protection bypass
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          host=$(python3 -I -c 'import os, urllib.parse; print(urllib.parse.urlsplit(os.environ["E2E_BASE_URL"]).hostname or "")')
+          if [[ "$host" != *.vercel.app ]] || [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Vercel bypass not needed for $host"
+            exit 0
+          fi
+          team=()
+          if [ -n "$VERCEL_ORG_ID" ]; then team=(--data-urlencode "teamId=$VERCEL_ORG_ID"); fi
+          secret=$(curl -fsS -G -H "Authorization: Bearer $VERCEL_TOKEN" ${team[@]+"${team[@]}"} \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID" \
+            | jq -r '[.protectionBypass // {} | to_entries[] | select(.value.scope == "automation-bypass") | .key][0] // empty')
+          if [ -z "$secret" ]; then
+            echo "::warning::Vercel project $VERCEL_PROJECT_ID has no Protection Bypass for Automation; a protected $host will show its SSO wall to the tests"
+            exit 0
+          fi
+          echo "::add-mask::$secret"
+          headers="$RUNNER_TEMP/vercel-bypass-headers.txt"
+          curl -sS -o /dev/null -D "$headers" \
+            -H "x-vercel-protection-bypass: $secret" -H "x-vercel-set-bypass-cookie: true" \
+            "https://$host/"
+          state="$RUNNER_TEMP/vercel-bypass-state.json"
+          HOST="$host" HEADERS="$headers" STATE="$state" python3 -I -c '
+          import json, os, re, sys, time
+          with open(os.environ["HEADERS"]) as f:
+              m = re.search(r"^set-cookie:\s*_vercel_jwt=([^;\r\n]+)", f.read(), re.I | re.M)
+          if not m:
+              print("::error::Vercel did not set a bypass cookie for " + os.environ["HOST"], file=sys.stderr)
+              sys.exit(1)
+          print("::add-mask::" + m.group(1))
+          cookie = {"name": "_vercel_jwt", "value": m.group(1), "domain": os.environ["HOST"], "path": "/",
+                    "expires": int(time.time()) + 3600, "httpOnly": True, "secure": True, "sameSite": "Lax"}
+          with open(os.environ["STATE"], "w") as f:
+              json.dump({"cookies": [cookie], "origins": []}, f)
+          '
+          rm -f "$headers"
+          echo "E2E_STORAGE_STATE=$state" >> "$GITHUB_ENV"
+          echo "Vercel bypass cookie set for $host"
 
       # The app's playwright.config.ts owns the tests (testDir, reporters, output).
       # include-tags maps to Playwright tags: `smoke` runs only tests tagged @smoke.

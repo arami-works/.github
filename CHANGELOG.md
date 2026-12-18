@@ -1,5 +1,11 @@
 # .github
 
+## 2.14.1
+
+### Patch Changes
+
+- [#331](https://github.com/arami-works/.github/pull/331) [`71f8bfd`](https://github.com/arami-works/.github/commit/71f8bfde44c7d4c9aea604bd5766df70de595078) Thanks [@cheunjm](https://github.com/cheunjm)! - CD: the publish job downloads the build into cd-out, so Firebase and store upload find the binary again (develop.apk was landing one folder too deep).
+
 ## 2.14.0
 
 ### Minor Changes

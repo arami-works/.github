@@ -28,7 +28,7 @@ name: CD
 #                   uploads them (cd-app-<env>-<p>, e2e-app-<p>, e2e-app-ios-device).
 #   e2e / <p>       e2e-maestro.yml on this run's test build (master: flows tagged smoke).
 #   app / <p>       on the platform's publish runner, after its e2e passed: `cd_app.py publish`:
-#                   OTA (fingerprint runtime version, INF-2403) -> Firebase / store submit (D44)
+#                   OTA (runtime = the version's major.minor, INF-2473) -> Firebase / store submit (D44)
 #                   of the downloaded builds -> Deployed.
 #   build / web     doppler run -- <web_build_command>, <web_postbuild_command>, vercel deploy
 #                   --prod --skip-domain (staged; the domains keep the previous deployment).
@@ -190,6 +190,10 @@ on:
         description: "Self-test only, dry runs only: a file (relative to working_directory) read instead of `supabase migration list`, so the pending-migrations guard runs without secrets and fails for real"
         type: string
         default: ""
+      fingerprint_stub:
+        description: "Self-test only, dry runs only: a directory (relative to working_directory) with base.json and head.json, compared by the OTA guard in place of fingerprinting the last release and this one"
+        type: string
+        default: ""
       expect_failure:
         description: "Self-test only: plan passes only when the pending-migrations guard or the master gate failed with output containing this text"
         type: string
@@ -249,7 +253,8 @@ jobs:
     # The gate counts only a job named exactly `plan`, so a dry run never proves a deploy.
     name: ${{ inputs.dry_run && 'plan (dry run)' || 'plan' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The OTA guard installs the app's dependencies up to twice on a patch release.
+    timeout-minutes: 30
     # Only the pending-migrations guard reads Environment secrets (SUPABASE_*). The name is
     # checked here too: an unknown environment name would be created on the fly.
     environment: ${{ (inputs.environment == 'develop' || inputs.environment == 'master') && !inputs.backend && !inputs.ignore_pending_migrations && inputs.environment || null }}
@@ -474,15 +479,95 @@ jobs:
           fi
           exit "$code"
 
+      # INF-2475: the OTA runtime is the version's major.minor (INF-2473), so a patch release
+      # reaches installs of the last X.Y.* release over the air and must not change the native
+      # side. Compares the app's fingerprint here with the one at that release's tag; X.Y.0
+      # ships through the stores and is not checked. The PR check (ota-check.yml) catches most
+      # cases first; this one also covers PRs without it, e.g. dependency bots.
+      - name: OTA guard base
+        id: ota_base
+        if: steps.validate.outputs.environment != '' && inputs.app && steps.gate.outputs.blocked != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          STUB: ${{ inputs.fingerprint_stub }}
+        run: |
+          patch=$(printf '%s' "${VERSION%%[-+]*}" | cut -d. -f3)
+          if [ "$patch" = "0" ]; then
+            echo "$VERSION is a store release: no OTA guard"
+            exit 0
+          fi
+          if [ -n "$STUB" ]; then
+            if [ "$DRY_RUN" != "true" ]; then echo "::error::fingerprint_stub is for dry runs"; exit 1; fi
+            echo "tag=stub" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" -q '.[].ref' \
+            | GITHUB_OUTPUT="" python3 "$CD_SCRIPTS/ota_guard.py" base-tag --version "$VERSION" | sed -n 's/^tag=//p')
+          if [ -z "$tag" ]; then
+            echo "No earlier release of ${VERSION%.*}: nothing installed to compare with"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "$VERSION updates installs of $tag over the air: comparing native fingerprints"
+
+      - uses: actions/setup-node@v7
+        if: steps.ota_base.outputs.tag != '' && steps.ota_base.outputs.tag != 'stub'
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          package-manager-cache: true
+          cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+
+      - name: OTA guard
+        id: ota
+        if: steps.ota_base.outputs.tag != ''
+        continue-on-error: ${{ inputs.expect_failure != '' && inputs.dry_run }}
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ota_base.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+          INSTALL: ${{ inputs.install_command }}
+          STUB: ${{ inputs.fingerprint_stub }}
+        run: |
+          guard() {
+            hint="native change in a patch release: $VERSION would reach installs of ${TAG#v} over the air, which run the old native code. Add a minor changeset and release again (it ships through the stores)."
+            if [ "$TAG" = "stub" ]; then
+              echo "[dry run] fingerprints read from $STUB"
+              python3 "$CD_SCRIPTS/ota_guard.py" compare "$STUB/base.json" "$STUB/head.json" --hint "$hint"
+              return
+            fi
+            if [ -n "$INSTALL" ]; then bash -euo pipefail -c "$INSTALL"; fi
+            node "$CD_SCRIPTS/fingerprint.js" . "$RUNNER_TEMP/fp-head.json"
+            # The checkout keeps no credentials; pass the token in the environment, not argv.
+            auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="$auth" \
+              git fetch -q --depth 1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+            # Same directory, so source paths match; node_modules stays unless the lockfile moved.
+            lock_changed=false
+            git diff --quiet "$TAG" "$SHA" -- package-lock.json || lock_changed=true
+            git checkout -q --detach "$TAG"
+            if [ "$lock_changed" = "true" ] && [ -n "$INSTALL" ]; then bash -euo pipefail -c "$INSTALL"; fi
+            node "$CD_SCRIPTS/fingerprint.js" . "$RUNNER_TEMP/fp-base.json"
+            git checkout -q --detach "$SHA"
+            python3 "$CD_SCRIPTS/ota_guard.py" compare "$RUNNER_TEMP/fp-base.json" "$RUNNER_TEMP/fp-head.json" --hint "$hint"
+          }
+          guard 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
+
       - name: Expected failure
         if: inputs.expect_failure != '' && inputs.dry_run
         env:
           EXPECT: ${{ inputs.expect_failure }}
           PENDING: ${{ steps.pending.outcome }}
           GATE: ${{ steps.gate.outputs.blocked == 'true' && 'failure' || steps.gate.outcome }}
+          OTA: ${{ steps.ota.outcome }}
         run: |
-          if [ "$PENDING" != "failure" ] && [ "$GATE" != "failure" ]; then
-            echo "::error::expect_failure is set but neither the pending-migrations guard nor the master gate failed (guard $PENDING, gate $GATE)"
+          if [ "$PENDING" != "failure" ] && [ "$GATE" != "failure" ] && [ "$OTA" != "failure" ]; then
+            echo "::error::expect_failure is set but no guard failed (pending migrations $PENDING, master gate $GATE, OTA guard $OTA)"
             exit 1
           fi
           if ! grep -qF -- "$EXPECT" "$RUNNER_TEMP/cd-guard.log"; then
@@ -516,6 +601,12 @@ jobs:
           python3 "$CD_SCRIPTS/cd_plan.py" checklist --dry-run "$DRY_RUN" \
             --platforms "app=$PLATFORMS" --platforms "e2e=$E2E_PLATFORMS" \
             "backend=$BACKEND" "app=$APP" "web=$WEB" "storybook=$STORYBOOK" "e2e=$E2E"
+          # INF-2473: an X.Y.0 reaches older installs only through the stores.
+          if [ "$ENVIRONMENT" = "master" ] && [ "$APP" = "true" ] && [ "${VERSION##*.}" = "0" ]; then
+            msg="$VERSION is a store release: no OTA reaches older installs. Once the stores approve it, press Update policy (testers, then everyone) to send them to the store."
+            echo "::notice title=Store release::$msg"
+            { echo; echo "**Store release.** $msg"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   backend:
     name: backend

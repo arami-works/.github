@@ -1,0 +1,125 @@
+name: OTA check
+
+# Fails an app PR that changes the native side without a minor (or major) changeset (INF-2475).
+# Apps use the version's major.minor as the OTA runtime (INF-2473): a patch reaches every
+# install of its major.minor over the air, so it must not need a new build. A native change
+# (a native module, a config plugin, app.json/app.config native config) needs a minor bump and
+# ships through the stores.
+#
+# Compares the app's `@expo/fingerprint` at the PR's merge base and at its head (fingerprint.js,
+# so the app's fingerprint.config.js applies). The dependencies are installed once, and again at
+# the base only when package-lock.json differs. A PR that adds a minor or major changeset for the
+# app skips the comparison. cd.yml runs the same comparison for every patch release.
+#
+# Callers run it as job `ota` in their `PR` workflow (fixtures/callers/pr.yml), so the check is
+# `ota / fingerprint`. `changeset-release/*` is exempt: the Version PR changes the runtime itself.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: "Runner label. Empty uses ubuntu-latest."
+        required: false
+        type: string
+        default: ""
+      node_version:
+        description: "Node.js version."
+        required: false
+        type: string
+        default: "24"
+      install_command:
+        description: "Dependency install command, run in working_directory."
+        required: false
+        type: string
+        default: "npm ci"
+      working_directory:
+        description: "Directory of the app (package.json, app.json) inside the checkout."
+        required: false
+        type: string
+        default: "."
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/ from. The self-test passes the PR head."
+        required: false
+        type: string
+        default: "v2"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fingerprint:
+    if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch scripts
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/cheunjm-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "SCRIPTS=$dir/scripts" >> "$GITHUB_ENV"
+
+      - name: Changeset level
+        id: level
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base=$(git merge-base "origin/$BASE_REF" HEAD)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          name=$(node -p 'require("./package.json").name')
+          # Changesets this PR adds, as changeset-check counts them (against the PR's own base).
+          mapfile -t added < <(git diff --name-only --relative --diff-filter=A "$base" HEAD -- .changeset \
+            | grep -E '\.md$' || true)
+          level=$(python3 "$SCRIPTS/ota_guard.py" level --package "$name" "${added[@]}")
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+          echo "$name: this PR asks for a $level bump"
+
+      - uses: actions/setup-node@v7
+        if: steps.level.outputs.level != 'minor' && steps.level.outputs.level != 'major'
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+
+      - name: Compare native fingerprints
+        env:
+          LEVEL: ${{ steps.level.outputs.level }}
+          BASE: ${{ steps.level.outputs.base }}
+          INSTALL: ${{ inputs.install_command }}
+          NODE_AUTH_TOKEN: ${{ secrets.PKG_READ_TOKEN }}
+        run: |
+          if [ "$LEVEL" = "minor" ] || [ "$LEVEL" = "major" ]; then
+            echo "A $LEVEL changeset: this PR ships through the stores, native changes are fine."
+            exit 0
+          fi
+          head=$(git rev-parse HEAD)
+          if [ -n "$INSTALL" ]; then bash -euo pipefail -c "$INSTALL"; fi
+          node "$SCRIPTS/fingerprint.js" . "$RUNNER_TEMP/fp-head.json"
+
+          # Same directory, so source paths match; node_modules stays unless the lockfile moved.
+          lock_changed=false
+          git diff --quiet "$BASE" "$head" -- package-lock.json || lock_changed=true
+          git checkout -q --detach "$BASE"
+          if [ "$lock_changed" = "true" ] && [ -n "$INSTALL" ]; then bash -euo pipefail -c "$INSTALL"; fi
+          node "$SCRIPTS/fingerprint.js" . "$RUNNER_TEMP/fp-base.json"
+          git checkout -q --detach "$head"
+
+          hint="::error::This PR changes the native side but asks only for a ${LEVEL} bump. A patch ships over the air to installs of the same major.minor, which run the old native code: add a minor changeset (the release then ships through the stores), or move the native change out of this PR."
+          python3 "$SCRIPTS/ota_guard.py" compare "$RUNNER_TEMP/fp-base.json" "$RUNNER_TEMP/fp-head.json" --hint "$hint"

@@ -11,9 +11,9 @@
 
 Per platform, in this order:
   1. with --app: publish the OTA (`doppler run -- eas update --channel <env> --environment
-     preview|production`). Apps use the fingerprint runtime version, so an update reaches
-     only installs whose native side matches this commit; with none it reaches nobody
-     (INF-2403); when the app uses Sentry and SENTRY_AUTH_TOKEN is set, its source maps
+     preview|production`). The runtime version is the app version's major.minor (INF-2473),
+     so an update reaches installs of the same major.minor; the plan job's OTA guard keeps a
+     patch from changing the native side (INF-2475); when the app uses Sentry and SENTRY_AUTH_TOKEN is set, its source maps
      are uploaded right after (INF-2430). Then `eas build --local` (profile <env>); with --sideload-apk on Android
      also profile <env>-internal, or the legacy <env>-apk (also built when --firebase-groups
      is set and <env> is an AAB: Firebase only ever gets an APK, the AAB only the store);
@@ -280,8 +280,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
 
     if release:
         profile = resolve_profile(eas, env)
-        # Every run: the fingerprint runtime version keeps the update to installs whose
-        # native side matches; with none installed it reaches nobody (INF-2403).
+        # Every run (INF-2403): the update reaches installs of the same major.minor runtime
+        # (INF-2473); a store release (X.Y.0) has none yet, so it reaches nobody.
         steps.append(
             Step(
                 "ota",

@@ -1,0 +1,17 @@
+{
+ "hash": "bbbb",
+ "sources": [
+  {
+   "key": "expoConfig",
+   "hash": "c1"
+  },
+  {
+   "key": "package.json",
+   "hash": "p1"
+  },
+  {
+   "key": "node_modules/react-native-fixture-camera",
+   "hash": "n1"
+  }
+ ]
+}

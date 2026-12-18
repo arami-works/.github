@@ -12,6 +12,9 @@ name: E2E check
 #
 # Callers run it from their own `E2E check` workflow (fixtures/callers/e2e-check.yml), not
 # from `PR`: it re-runs when the PR body is edited, and `PR` does not listen to `edited`.
+# It also checks on every PR that the suites reach every testID the app renders, or that
+# e2e/uncovered.json lists it with the reason (INF-2496).
+#
 # The check is `e2e / check`. `changeset-release/*` and `dependabot/*` are exempt.
 
 on:
@@ -121,3 +124,72 @@ jobs:
             echo "Local e2e: passed for ${need[*]}."
           fi
           exit "$fail"
+
+      # INF-2496: every testID the app renders is reached by both suites, or is listed in
+      # e2e/uncovered.json ({"native": {"<id>": "<reason>"}, "web": {...}}) with the reason.
+      # Runs on every PR, so an entry whose testID is gone fails too and the list only shrinks.
+      - name: Every testID has an e2e flow
+        if: ${{ !cancelled() }}
+        env:
+          NATIVE_PATHS: ${{ inputs.native_paths }}
+          WEB_PATHS: ${{ inputs.web_paths }}
+        run: |
+          node - <<'JS'
+          const fs = require("fs");
+          const path = require("path");
+
+          // Unit tests, stories, Storybook states and mocks are not the app.
+          const NOT_APP = /\.(test|story|stories|states)\.[jt]sx?$|__mocks__|^src\/storybook\//;
+          // testID="a", testID={"a"}, testID={`row-${id}`}, testID: "a"
+          const TEST_ID = /testID(?:=\{?|:\s*)["'`]([^"'`]+)["'`]?/g;
+
+          const list = (dir, ext) =>
+            fs.existsSync(dir)
+              ? fs
+                  .readdirSync(dir, { recursive: true, encoding: "utf8" })
+                  .map((f) => path.posix.join(dir, f.split(path.sep).join("/")))
+                  .filter((f) => ext.test(f) && fs.statSync(f).isFile())
+              : [];
+          const read = (files) => files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+
+          // Each testID, or a dynamic one's fixed prefix (`row-${id}` counts as `row-`).
+          const ids = new Map();
+          for (const file of [...list("app", /\.[jt]sx?$/), ...list("src", /\.[jt]sx?$/)]) {
+            if (NOT_APP.test(file)) continue;
+            for (const m of fs.readFileSync(file, "utf8").matchAll(TEST_ID)) {
+              const id = m[1].split("${")[0];
+              if (id && !ids.has(id)) ids.set(id, file);
+            }
+          }
+          if (ids.size === 0) {
+            console.log("No testIDs in app/ or src/; nothing to cover.");
+            process.exit(0);
+          }
+
+          const listFile = "e2e/uncovered.json";
+          const uncovered = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, "utf8")) : {};
+          const platforms = [
+            ["native", "iOS and Android (Maestro)", process.env.NATIVE_PATHS, () => read(list(".maestro", /\.ya?ml$/))],
+            ["web", "Web (Playwright)", process.env.WEB_PATHS, () => read(list("e2e/web", /\.[jt]s$/))],
+          ];
+          let fail = false;
+          for (const [key, name, on, suite] of platforms) {
+            if (!on) {
+              console.log(`${name}: check off for this repo.`);
+              continue;
+            }
+            const text = suite();
+            const skipped = uncovered[key] ?? {};
+            const missing = [...ids].filter(([id]) => !text.includes(id) && !(id in skipped));
+            const stale = Object.keys(skipped).filter((id) => !ids.has(id));
+            for (const [id, file] of missing) {
+              console.log(`::error file=${file}::${name}: no e2e step reaches testID "${id}". Assert it in the suite, or list it under "${key}" in ${listFile} with the reason.`);
+            }
+            for (const id of stale) {
+              console.log(`::error file=${listFile}::${name}: "${id}" is listed as uncovered but no longer exists in app/ or src/. Remove the entry.`);
+            }
+            if (missing.length || stale.length) fail = true;
+            else console.log(`${name}: ${ids.size - Object.keys(skipped).length} of ${ids.size} testIDs reached, ${Object.keys(skipped).length} listed as uncovered.`);
+          }
+          process.exit(fail ? 1 : 0);
+          JS

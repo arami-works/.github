@@ -1,5 +1,19 @@
 # .github
 
+## 2.17.0
+
+### Minor Changes
+
+- [#348](https://github.com/arami-works/.github/pull/348) [`1beb648`](https://github.com/arami-works/.github/commit/1beb648d63024144085e42eff740873df5e63193) Thanks [@cheunjm](https://github.com/cheunjm)! - `ci.yml` takes `coverage_directory`: when set, the totals from Jest's `coverage-summary.json` go to the `ci / gate` job summary as a table. The apps use it instead of Codecov.
+
+### Patch Changes
+
+- [#342](https://github.com/arami-works/.github/pull/342) [`21f61ca`](https://github.com/arami-works/.github/commit/21f61cad587f66bb8d9dfd9a40d801d0260a1c45) Thanks [@cheunjm](https://github.com/cheunjm)! - The DB workflow retries `supabase start` up to 3 times, so a port taken by an outgoing connection no longer fails `db / supabase`.
+
+- [#344](https://github.com/arami-works/.github/pull/344) [`a7b285d`](https://github.com/arami-works/.github/commit/a7b285d1797c677a169d169e79ecfd52f9184456) Thanks [@cheunjm](https://github.com/cheunjm)! - The `e2e / check` no longer requires `e2e: passed locally (ios, android, web)` in the body of a ready PR; it still requires updated Maestro and Playwright steps, or an `e2e: none` waiver, and the testID coverage check.
+
+- [#347](https://github.com/arami-works/.github/pull/347) [`6ba8f74`](https://github.com/arami-works/.github/commit/6ba8f74dd95a24e6501281f43512ecf5c2087012) Thanks [@cheunjm](https://github.com/cheunjm)! - Shared CI installs the npm version a repo pins in `packageManager` before `npm ci`, so an npm 11 lockfile no longer fails with "Missing: typescript from lock file" on Node 20; `changeset / check` skips `openwiki/*` PRs.
+
 ## 2.16.0
 
 ### Minor Changes

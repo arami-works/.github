@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Every Expo app keeps its app logic fully covered by unit tests, enforced in `ci / gate` by Jest's threshold from `@aramiworks/expo-config` and reported to Codecov (INF-2495).
+Every Expo app keeps its app logic fully covered by unit tests, enforced in `ci / gate` by Jest's threshold from `@aramiworks/expo-config` and shown in the `ci / gate` job summary (INF-2495, INF-2504).
 
 ## Requirements
 
@@ -18,8 +18,8 @@ Each app's `npm run test` SHALL fail when app-logic coverage is below 100% lines
 - **THEN** coverage thresholds are unaffected
 
 ### Requirement: Coverage report
-Each app's `PR` workflow SHALL upload coverage to Codecov through `ci.yml`'s `codecov` input.
+Each app's `PR` workflow SHALL pass `coverage_directory: coverage` to `ci.yml`, so the coverage totals appear in the `ci / gate` job summary. Apps SHALL NOT upload coverage to an outside service (INF-2504: the threshold already gates; Codecov was dropped).
 
 #### Scenario: PR report
 - **WHEN** a PR's CI runs tests
-- **THEN** Codecov receives the lcov report for that commit
+- **THEN** the `ci / gate` job summary shows a Coverage table with lines, statements, functions and branches

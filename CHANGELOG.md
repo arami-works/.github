@@ -1,5 +1,13 @@
 # .github
 
+## 2.16.1
+
+### Patch Changes
+
+- [#342](https://github.com/arami-works/.github/pull/342) [`21f61ca`](https://github.com/arami-works/.github/commit/21f61cad587f66bb8d9dfd9a40d801d0260a1c45) Thanks [@cheunjm](https://github.com/cheunjm)! - The DB workflow retries `supabase start` up to 3 times, so a port taken by an outgoing connection no longer fails `db / supabase`.
+
+- [#344](https://github.com/arami-works/.github/pull/344) [`a7b285d`](https://github.com/arami-works/.github/commit/a7b285d1797c677a169d169e79ecfd52f9184456) Thanks [@cheunjm](https://github.com/cheunjm)! - The `e2e / check` no longer requires `e2e: passed locally (ios, android, web)` in the body of a ready PR; it still requires updated Maestro and Playwright steps, or an `e2e: none` waiver, and the testID coverage check.
+
 ## 2.16.0
 
 ### Minor Changes

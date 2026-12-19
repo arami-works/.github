@@ -1,3 +1,3 @@
 Closes <!-- INF-XXX -->
 
-e2e: passed locally (ios, android, web) <!-- app repos: platforms whose flows you ran; or e2e: none — <reason> -->
+<!-- app repos with no new or changed e2e flow: e2e: none — <reason> -->

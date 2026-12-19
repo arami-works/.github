@@ -161,43 +161,17 @@ class E2ECheckTest(unittest.TestCase):
         out = self.assertPasses(["src/a.ts", "e2e/web/a.spec.ts"], NATIVE_PATHS="")
         self.assertIn("check off for this repo", out)
 
-    # Local e2e before ready (INF-2455): non-draft PRs need `e2e: passed locally (...)`.
+    # A ready PR needs no "passed locally" line (INF-2503); updated flows are enough.
     FULL = ("app/a.tsx", ".maestro/flows/a.yaml", "e2e/web/a.spec.ts")
 
-    def test_ready_without_local_line_fails(self):
-        out = self.assertFails(list(self.FULL), PR_DRAFT="false")
-        self.assertIn("e2e: passed locally", out)
-        self.assertIn("ios, android, web", out)
+    def test_ready_with_updated_flows_needs_no_local_line(self):
+        self.assertPasses(list(self.FULL), PR_DRAFT="false")
 
-    def test_ready_with_local_line_passes(self):
-        self.assertPasses(
-            list(self.FULL), "e2e: passed locally (ios, android, web)", PR_DRAFT="false"
-        )
-
-    def test_ready_line_missing_a_platform_names_it(self):
-        out = self.assertFails(
-            list(self.FULL), "e2e: passed locally (iOS, web)", PR_DRAFT="false"
-        )
-        self.assertIn("android", out.split("passed locally")[-1])
-
-    def test_draft_needs_no_local_line(self):
-        self.assertPasses(list(self.FULL))
-
-    def test_waiver_covers_local_line(self):
-        self.assertPasses(
-            ["app/a.tsx", ".maestro/flows/a.yaml"],
-            "e2e-web: none — native only\ne2e: passed locally (ios, android)",
-            PR_DRAFT="false",
-        )
+    def test_ready_with_waiver_passes(self):
         self.assertPasses(["src/a.ts"], "e2e: none — refactor", PR_DRAFT="false")
 
-    def test_platform_off_not_required(self):
-        self.assertPasses(
-            ["src/a.ts", "e2e/web/a.spec.ts"],
-            "- `e2e: passed locally (web)`",
-            NATIVE_PATHS="",
-            PR_DRAFT="false",
-        )
+    def test_ready_without_flows_or_waiver_still_fails(self):
+        self.assertFails(["src/a.ts"], PR_DRAFT="false")
 
     def test_no_app_change_ready_passes(self):
         self.assertPasses(["docs/a.md"], PR_DRAFT="false")

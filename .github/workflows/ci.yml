@@ -109,6 +109,13 @@ on:
         type: boolean
         required: false
         default: false
+      coverage_directory:
+        description: >-
+          Directory (relative to working_directory) holding Jest's coverage-summary.json
+          (the json-summary reporter). When set, the totals go to the job summary as a table.
+        type: string
+        required: false
+        default: ""
       codecov:
         description: "Send coverage to Codecov after the tests. Needs CODECOV_TOKEN."
         type: boolean
@@ -355,6 +362,21 @@ jobs:
           path: "**/test-results/*.xml"
           reporter: jest-junit
           fail-on-empty: false
+      - name: Coverage summary
+        if: ${{ always() && inputs.coverage_directory != '' && steps.resolve.outputs.has_test == 'true' }}
+        continue-on-error: true
+        env:
+          COVERAGE_FILE: ${{ inputs.coverage_directory }}/coverage-summary.json
+        run: |
+          if [ ! -f "$COVERAGE_FILE" ]; then echo "::warning::no $COVERAGE_FILE; no coverage table"; exit 0; fi
+          python3 - "$COVERAGE_FILE" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          total = json.load(open(sys.argv[1]))["total"]
+          print("### Coverage\n\n| Metric | Covered | Total | % |\n|---|---:|---:|---:|")
+          for key in ("lines", "statements", "functions", "branches"):
+              t = total[key]
+              print(f"| {key} | {t['covered']} | {t['total']} | {t['pct']} |")
+          PY
       - name: Upload coverage to Codecov
         if: ${{ always() && inputs.codecov && steps.resolve.outputs.has_test == 'true' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7

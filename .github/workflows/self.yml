@@ -31,6 +31,8 @@ jobs:
       preset: node
       working_directory: fixtures/node
       paths_ignore: ""
+      # A checked-in json-summary, so the coverage table step runs (INF-2504).
+      coverage_directory: coverage-fixture
 
   python:
     uses: ./.github/workflows/ci.yml

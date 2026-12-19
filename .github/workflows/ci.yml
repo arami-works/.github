@@ -259,6 +259,17 @@ jobs:
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
           registry-url: ${{ inputs.registry_scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry_scope }}
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        if: ${{ steps.resolve.outputs.slots != '[]' && inputs.preset == 'node' }}
+        working-directory: ${{ inputs.working_directory || '.' }}
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
       - uses: actions/setup-python@v7
         if: ${{ steps.resolve.outputs.slots != '[]' && inputs.preset == 'python' }}
         with:

@@ -2,7 +2,7 @@ name: Changeset
 
 # Fails a PR that does not add a changeset. Every PR (and every stack layer)
 # needs its own `.changeset/*.md`; docs/CI-only PRs add an empty one
-# (`npx changeset add --empty`). The Version Packages PR is exempt.
+# (`npx changeset add --empty`). The Version Packages PR and `dependabot/*` and `openwiki/*` PRs are exempt.
 #
 # Callers run it as job `changeset` in their `PR` workflow (fixtures/callers/pr.yml), so
 # the required check is `changeset / check` (shown as `PR / changeset / check`). Contract
@@ -29,7 +29,7 @@ jobs:
   check:
     # The Version Packages PR consumes changesets instead of adding them, and
     # Dependabot cannot write one (INF-1821).
-    if: ${{ !startsWith(github.head_ref, 'changeset-release/') && !startsWith(github.head_ref, 'dependabot/') }}
+    if: ${{ !startsWith(github.head_ref, 'changeset-release/') && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'openwiki/') }}
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout

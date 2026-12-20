@@ -19,6 +19,7 @@ Read these before anything else; never guess them.
 | Title depth | `TITLE_DEPTH` in the same test: 2 in `arami-works/design`, 3 in product apps and landings |
 | Flow tree | `docs/screens.md` (product repos): route → Flow / Subflow / Screen |
 | Kind | `landing/` or `packages/landing` → landing (State × Breakpoint variants); otherwise app (State variants only) |
+| Snapshots (design systems) | `figma-variants.json` and `figma-layering.json` next to `package.json`, with `story-figma-parity.baseline.json` and `figma-layering.baseline.json` beside them |
 
 ## Modes
 
@@ -34,7 +35,11 @@ Read these before anything else; never guess them.
 
 ### 2. Design-system component (`arami-works/design`)
 
-The same Figma-first loop, with design's layout: the component on its `↳ <Name>` page under its layer label page, each story linking the variant it renders (or the set when it shows several variants), no `Stories` frames, titles `<Layer>/<Name>`, and the component's node in its `.meta.ts` `figmaNodeId`. design's `CLAUDE.md` rules (D17, D25, D54) still apply.
+The same Figma-first loop, with design's layout: the component on its `↳ <Name>` page under its layer label page, each story linking the variant it renders, no `Stories` frames, titles `<Layer>/<Name>`, and the component's node in its `.meta.ts` `figmaNodeId`. design's `CLAUDE.md` rules (D17, D25, D54) still apply, plus:
+
+- **One story per variant** (D208, D217): every variant has exactly one story linking it; no two stories link the same node. A story that is not a real state becomes a new variant, or a `play` check on the original story. Only a set in `MATRIX_SETS` is linked as a whole, by one gallery story (D209).
+- **Layering** (D213): an organism variant holds only atom and molecule instances and bare layout frames (auto-layout, no fill, stroke, radius or effect); a template variant only organism instances, bare layout frames and `TEMPLATE_ATOMS`. Raw text and shapes become atom instances; add the atom first if none fits.
+- **Same PR** (D219): after adding, removing or renaming a variant, or changing what an organism or template is built from, run mode 6 and commit both snapshots with the stories. A fix removes its baseline entries; never add one by hand.
 
 ### 3. Audit
 
@@ -57,7 +62,7 @@ For a screen with stories but no component set: render each story in Storybook, 
 
 ### 5. Set a repo up
 
-1. Copy `assets/story-figma-parity.test.ts` into the repo (`scripts/` for apps and design packages, `landing/scripts/` for landings), set `FIGMA_FILE_KEY` and `TITLE_DEPTH`, and make the repo's test runner pick it up.
+1. Copy `assets/story-figma-parity.test.ts` into the repo (`scripts/` for apps and design packages, `landing/scripts/` for landings), set `FIGMA_FILE_KEY` and `TITLE_DEPTH`, and make the repo's test runner pick it up. Design systems also copy `assets/figma-layering.test.ts`, fill `MATRIX_SETS`, `UNSTORIED_SETS` (each with a reason), `FRAME_STORY_FILES` and `TEMPLATE_ATOMS`, then run mode 6 and write the baselines once with `FIGMA_BASELINE=write`.
 2. Draft `docs/screens.md` from the route tree (expo-router `app/`, or `landing/src/pages/`), renaming groups into user-journey Flows and Subflows. **Jace approves the tree** before any page is created. Format:
 
    ```markdown
@@ -79,9 +84,16 @@ For a screen with stories but no component set: render each story in Storybook, 
 
 4. The "Figma and Storybook" rules section in `AGENTS.md`/`CLAUDE.md` is synced by `arami-works/.github`; never edit it in the repo.
 
+### 6. Regenerate the snapshots (design systems)
+
+1. Run `assets/figma-variants.snippet.js` and `assets/figma-layering.snippet.js` with `use_figma` (read-only) in the package's Figma file; each returns the whole file's JSON in one call.
+2. Save the results as `figma-variants.json` and `figma-layering.json` next to `package.json`, formatted with the repo's prettier. A layout-only Figma edit leaves both unchanged (D212).
+3. Run both tests. A new failure is fixed (Figma or story), never baselined; a "fixed" failure means removing its baseline entry.
+
 ## Never
 
 - Write a story or screen code before its Figma variant is approved.
 - Draw a frame per story; link the variant or the component set instead.
 - Rename routes to match Flow names (`docs/screens.md` maps them).
-- Edit the parity test beyond its three constants; change it upstream in `arami-works/.github`.
+- Edit the parity or layering test beyond its constants block; change it upstream in `arami-works/.github`.
+- Add a baseline entry by hand, or write the baseline to hide a new failure.

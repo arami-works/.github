@@ -153,6 +153,9 @@ on:
       E2E_TEST_ACCOUNTS:
         description: 'JSON {"android":{"email":"...","password":"..."},"ios":{...}}: each platform signs in with its own test account, exported as E2E_EMAIL and E2E_PASSWORD'
         required: false
+      MIXPANEL_E2E_SERVICE_ACCOUNT:
+        description: 'JSON {"username":"...","secret":"..."}: a Mixpanel service account that can read the Environment variable MIXPANEL_PROJECT_ID project. With both set, android and ios export a masked MAESTRO_MIXPANEL_AUTH (the Basic auth value) and MAESTRO_MIXPANEL_PROJECT_ID so flows can check the run''s analytics events (INF-2536)'
+        required: false
       VERCEL_TOKEN:
         description: "web only: reads the Vercel project's automation bypass secret, so tests reach a protected *.vercel.app deployment (INF-2468)"
         required: false
@@ -168,6 +171,11 @@ defaults:
 
 env:
   E2E_ARTIFACTS: ${{ inputs.artifact-path }}
+  # Every event the app sends during this run carries e2e_run=<run id> (INF-2536): native
+  # flows open <app>://e2e/analytics?run=${MAESTRO_E2E_RUN_ID}, web opens the app with
+  # ?e2e_run=$E2E_RUN_ID. Reports leave e2e traffic out; flows check their own events.
+  E2E_RUN_ID: ${{ github.run_id }}
+  MAESTRO_E2E_RUN_ID: ${{ github.run_id }}
   # CI never sends Maestro CLI analytics; collecting them also scans Android
   # emulator state on every start.
   MAESTRO_CLI_NO_ANALYTICS: "1"
@@ -341,6 +349,49 @@ jobs:
             echo "E2E_PASSWORD=$password"
             echo "MAESTRO_E2E_EMAIL=$email"
             echo "MAESTRO_E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      # Mixpanel reader for flows that check this run's analytics events (INF-2536):
+      # the org secret MIXPANEL_E2E_SERVICE_ACCOUNT and the Environment variable
+      # MIXPANEL_PROJECT_ID. Nothing is exported unless both are set.
+      - name: Export Mixpanel reader
+        env:
+          ACCOUNT: ${{ secrets.MIXPANEL_E2E_SERVICE_ACCOUNT }}
+          PROJECT_ID: ${{ vars.MIXPANEL_PROJECT_ID }}
+        run: |
+          if [ -z "$ACCOUNT" ] || [ -z "$PROJECT_ID" ]; then
+            echo "No Mixpanel reader (MIXPANEL_E2E_SERVICE_ACCOUNT or MIXPANEL_PROJECT_ID unset): analytics checks are skipped"
+            exit 0
+          fi
+          creds=$(python3 -I -c '
+          import json, os, sys
+          try:
+              entry = json.loads(os.environ["ACCOUNT"])
+          except ValueError:
+              entry = None
+          if not isinstance(entry, dict) or not entry.get("username") or not entry.get("secret"):
+              print("::error::MIXPANEL_E2E_SERVICE_ACCOUNT must be JSON with username and secret", file=sys.stderr)
+              sys.exit(1)
+          user, secret = str(entry["username"]), str(entry["secret"])
+          if any(c in v for v in (user, secret) for c in "\r\n"):
+              print("::error::MIXPANEL_E2E_SERVICE_ACCOUNT values must not contain line breaks", file=sys.stderr)
+              sys.exit(1)
+          print(user)
+          print(secret)
+          ')
+          secret=$(printf '%s\n' "$creds" | sed -n 2p)
+          # Flows get only the ready Basic auth value, masked: the raw secret never
+          # reaches Maestro, and the value it sends is the one the redaction scrubs.
+          auth=$(printf '%s' "$creds" | python3 -I -c '
+          import base64, sys
+          user, secret = sys.stdin.read().split("\n")[:2]
+          print(base64.b64encode(f"{user}:{secret}".encode()).decode())
+          ')
+          echo "::add-mask::$secret"
+          echo "::add-mask::$auth"
+          {
+            echo "MAESTRO_MIXPANEL_AUTH=$auth"
+            echo "MAESTRO_MIXPANEL_PROJECT_ID=$PROJECT_ID"
           } >> "$GITHUB_ENV"
 
       - name: Set up
@@ -752,7 +803,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),
@@ -932,6 +983,49 @@ jobs:
             echo "E2E_PASSWORD=$password"
             echo "MAESTRO_E2E_EMAIL=$email"
             echo "MAESTRO_E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      # Mixpanel reader for flows that check this run's analytics events (INF-2536):
+      # the org secret MIXPANEL_E2E_SERVICE_ACCOUNT and the Environment variable
+      # MIXPANEL_PROJECT_ID. Nothing is exported unless both are set.
+      - name: Export Mixpanel reader
+        env:
+          ACCOUNT: ${{ secrets.MIXPANEL_E2E_SERVICE_ACCOUNT }}
+          PROJECT_ID: ${{ vars.MIXPANEL_PROJECT_ID }}
+        run: |
+          if [ -z "$ACCOUNT" ] || [ -z "$PROJECT_ID" ]; then
+            echo "No Mixpanel reader (MIXPANEL_E2E_SERVICE_ACCOUNT or MIXPANEL_PROJECT_ID unset): analytics checks are skipped"
+            exit 0
+          fi
+          creds=$(python3 -I -c '
+          import json, os, sys
+          try:
+              entry = json.loads(os.environ["ACCOUNT"])
+          except ValueError:
+              entry = None
+          if not isinstance(entry, dict) or not entry.get("username") or not entry.get("secret"):
+              print("::error::MIXPANEL_E2E_SERVICE_ACCOUNT must be JSON with username and secret", file=sys.stderr)
+              sys.exit(1)
+          user, secret = str(entry["username"]), str(entry["secret"])
+          if any(c in v for v in (user, secret) for c in "\r\n"):
+              print("::error::MIXPANEL_E2E_SERVICE_ACCOUNT values must not contain line breaks", file=sys.stderr)
+              sys.exit(1)
+          print(user)
+          print(secret)
+          ')
+          secret=$(printf '%s\n' "$creds" | sed -n 2p)
+          # Flows get only the ready Basic auth value, masked: the raw secret never
+          # reaches Maestro, and the value it sends is the one the redaction scrubs.
+          auth=$(printf '%s' "$creds" | python3 -I -c '
+          import base64, sys
+          user, secret = sys.stdin.read().split("\n")[:2]
+          print(base64.b64encode(f"{user}:{secret}".encode()).decode())
+          ')
+          echo "::add-mask::$secret"
+          echo "::add-mask::$auth"
+          {
+            echo "MAESTRO_MIXPANEL_AUTH=$auth"
+            echo "MAESTRO_MIXPANEL_PROJECT_ID=$PROJECT_ID"
           } >> "$GITHUB_ENV"
 
       - name: Set up
@@ -1287,7 +1381,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),
@@ -1539,7 +1633,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),

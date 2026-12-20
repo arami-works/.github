@@ -110,6 +110,27 @@ class CompareTest(unittest.TestCase):
         b = fingerprint("bbb", **{"app.json": "1", "plugins/x": "9", "new": "4"})
         self.assertEqual(ota_guard.compare(a, b), (False, ["gone", "new", "plugins/x"]))
 
+    def test_npm_scripts_alone_pass(self):
+        # Expo hashes package.json scripts when android/ios use `expo run:*`; none ship in the binary.
+        a = fingerprint("aaa", **{"app.json": "1", "packageJson:scripts": "1"})
+        b = fingerprint("bbb", **{"app.json": "1", "packageJson:scripts": "2"})
+        self.assertEqual(ota_guard.compare(a, b), (True, []))
+        c = fingerprint("ccc", **{"app.json": "1"})
+        self.assertEqual(ota_guard.compare(a, c), (True, []))
+
+    def test_npm_scripts_are_left_out_of_a_real_change(self):
+        a = fingerprint("aaa", **{"app.json": "1", "packageJson:scripts": "1"})
+        b = fingerprint("bbb", **{"app.json": "2", "packageJson:scripts": "2"})
+        self.assertEqual(ota_guard.compare(a, b), (False, ["app.json"]))
+
+    def test_cli_says_scripts_were_ignored(self):
+        r = self._cli(
+            fingerprint("aaa", **{"packageJson:scripts": "1"}),
+            fingerprint("bbb", **{"packageJson:scripts": "2"}),
+        )
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("ignored: packageJson:scripts", r.stdout)
+
     def _cli(self, base, head, *extra):
         with tempfile.TemporaryDirectory() as d:
             pa, pb = Path(d, "base.json"), Path(d, "head.json")

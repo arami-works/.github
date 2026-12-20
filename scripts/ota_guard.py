@@ -13,6 +13,7 @@ ota_guard.py base-tag --version X.Y.Z
     Empty for X.Y.0 (a store release) or when no such tag exists.
 ota_guard.py compare BASE.json HEAD.json [--hint TEXT]
     Exits 1 when the two fingerprints differ, listing the native sources that changed.
+    Sources in IGNORED never fail it (INF-2534).
 """
 
 from __future__ import annotations
@@ -26,6 +27,9 @@ from pathlib import Path
 
 RANK = {"none": 0, "patch": 1, "minor": 2, "major": 3}
 LEVEL = {v: k for k, v in RANK.items()}
+# Expo hashes package.json `scripts` when the android/ios scripts call `expo run:*`. npm scripts
+# never ship in the binary, so renaming one must not ask for a store release (INF-2534).
+IGNORED = frozenset({"packageJson:scripts"})
 
 
 def changeset_level(name: str, texts: list[str]) -> str:
@@ -81,7 +85,8 @@ def changed_sources(base: dict, head: dict) -> list[str]:
 def compare(base: dict, head: dict) -> tuple[bool, list[str]]:
     if base.get("hash") == head.get("hash"):
         return True, []
-    return False, changed_sources(base, head)
+    changed = [k for k in changed_sources(base, head) if k not in IGNORED]
+    return not changed, changed
 
 
 def write_outputs(values: dict) -> None:
@@ -121,7 +126,10 @@ def main(argv: list[str]) -> int:
     head = json.loads(Path(args.head).read_text())
     same, changed = compare(base, head)
     if same:
+        ignored = [k for k in changed_sources(base, head) if k in IGNORED]
         print(f"native fingerprint unchanged ({head.get('hash')})")
+        for key in ignored:
+            print(f"  ignored: {key} (not part of the native build)")
         return 0
     print(f"native fingerprint changed: {base.get('hash')} -> {head.get('hash')}")
     for key in changed:

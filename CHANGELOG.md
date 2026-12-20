@@ -1,5 +1,19 @@
 # .github
 
+## 2.19.0
+
+### Minor Changes
+
+- [#365](https://github.com/arami-works/.github/pull/365) [`b7afb88`](https://github.com/arami-works/.github/commit/b7afb8841fb09552d27599aadba557e16304f9fe) Thanks [@cheunjm](https://github.com/cheunjm)! - CD fills the stores' "What's new" after each master submit from the changesets' `store-en`/`store-ko` lines, gathered from `CHANGELOG.md` since the version live in each store (a default when there are none), and `changeset / check` lints those lines.
+
+- [#366](https://github.com/arami-works/.github/pull/366) [`5e0f4fd`](https://github.com/arami-works/.github/commit/5e0f4fd7c83fa024520d1a2b5f092adfb7e7c149) Thanks [@cheunjm](https://github.com/cheunjm)! - `e2e-check.yml` no longer requires an app change to touch the Maestro flows and Playwright specs, and no longer reads an `e2e: none` waiver from the PR body; the `testID` coverage check stays (INF-2540).
+
+### Patch Changes
+
+- [#362](https://github.com/arami-works/.github/pull/362) [`5d887f3`](https://github.com/arami-works/.github/commit/5d887f3e9ddb0819a597ea3b1a43aa4c027c3272) Thanks [@cheunjm](https://github.com/cheunjm)! - `ota / fingerprint` no longer fails when only package.json `scripts` changed: npm scripts never ship in the app binary.
+
+- [#363](https://github.com/arami-works/.github/pull/363) [`9778491`](https://github.com/arami-works/.github/commit/977849116287936d1a34bc86721af2c62ae801f4) Thanks [@cheunjm](https://github.com/cheunjm)! - The aramiworks Figma rule lets agents publish library updates themselves.
+
 ## 2.18.0
 
 ### Minor Changes

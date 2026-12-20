@@ -154,7 +154,7 @@ on:
         description: 'JSON {"android":{"email":"...","password":"..."},"ios":{...}}: each platform signs in with its own test account, exported as E2E_EMAIL and E2E_PASSWORD'
         required: false
       MIXPANEL_E2E_SERVICE_ACCOUNT:
-        description: 'JSON {"username":"...","secret":"..."}: a Mixpanel service account that can read the Environment variable MIXPANEL_PROJECT_ID project. With both set, android and ios export MAESTRO_MIXPANEL_USER, MAESTRO_MIXPANEL_SECRET and MAESTRO_MIXPANEL_PROJECT_ID so flows can check the run''s analytics events (INF-2536)'
+        description: 'JSON {"username":"...","secret":"..."}: a Mixpanel service account that can read the Environment variable MIXPANEL_PROJECT_ID project. With both set, android and ios export a masked MAESTRO_MIXPANEL_AUTH (the Basic auth value) and MAESTRO_MIXPANEL_PROJECT_ID so flows can check the run''s analytics events (INF-2536)'
         required: false
       VERCEL_TOKEN:
         description: "web only: reads the Vercel project's automation bypass secret, so tests reach a protected *.vercel.app deployment (INF-2468)"
@@ -379,12 +379,18 @@ jobs:
           print(user)
           print(secret)
           ')
-          user=$(printf '%s\n' "$creds" | sed -n 1p)
           secret=$(printf '%s\n' "$creds" | sed -n 2p)
+          # Flows get only the ready Basic auth value, masked: the raw secret never
+          # reaches Maestro, and the value it sends is the one the redaction scrubs.
+          auth=$(printf '%s' "$creds" | python3 -I -c '
+          import base64, sys
+          user, secret = sys.stdin.read().split("\n")[:2]
+          print(base64.b64encode(f"{user}:{secret}".encode()).decode())
+          ')
           echo "::add-mask::$secret"
+          echo "::add-mask::$auth"
           {
-            echo "MAESTRO_MIXPANEL_USER=$user"
-            echo "MAESTRO_MIXPANEL_SECRET=$secret"
+            echo "MAESTRO_MIXPANEL_AUTH=$auth"
             echo "MAESTRO_MIXPANEL_PROJECT_ID=$PROJECT_ID"
           } >> "$GITHUB_ENV"
 
@@ -797,7 +803,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_SECRET"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),
@@ -1007,12 +1013,18 @@ jobs:
           print(user)
           print(secret)
           ')
-          user=$(printf '%s\n' "$creds" | sed -n 1p)
           secret=$(printf '%s\n' "$creds" | sed -n 2p)
+          # Flows get only the ready Basic auth value, masked: the raw secret never
+          # reaches Maestro, and the value it sends is the one the redaction scrubs.
+          auth=$(printf '%s' "$creds" | python3 -I -c '
+          import base64, sys
+          user, secret = sys.stdin.read().split("\n")[:2]
+          print(base64.b64encode(f"{user}:{secret}".encode()).decode())
+          ')
           echo "::add-mask::$secret"
+          echo "::add-mask::$auth"
           {
-            echo "MAESTRO_MIXPANEL_USER=$user"
-            echo "MAESTRO_MIXPANEL_SECRET=$secret"
+            echo "MAESTRO_MIXPANEL_AUTH=$auth"
             echo "MAESTRO_MIXPANEL_PROJECT_ID=$PROJECT_ID"
           } >> "$GITHUB_ENV"
 
@@ -1369,7 +1381,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_SECRET"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),
@@ -1621,7 +1633,7 @@ jobs:
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
           needles = set()
-          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_SECRET"):
+          for key in ("E2E_PASSWORD", "E2E_EMAIL", "MAESTRO_MIXPANEL_AUTH"):
               value = os.environ.get(key, "")
               if len(value) >= 4:
                   for form in (value, json.dumps(value)[1:-1], html.escape(value),

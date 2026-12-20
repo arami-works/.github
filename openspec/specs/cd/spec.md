@@ -93,6 +93,21 @@ When the `backend` target runs and `<working_directory>/supabase/email.json` exi
 - **WHEN** the production button runs with ios ticked, `store_submit` set and `e2e / ios` green
 - **THEN** `app / ios` submits the store build to App Store Connect
 
+### Requirement: OTA on every app run
+When the `app` target publishes, `app / <platform>` SHALL publish an EAS Update to the environment's channel on every run (INF-2403). It SHALL NOT upload builds to EAS or look up stored builds to decide whether to publish. A publish that still fails after its retries SHALL only warn, and the platform SHALL go on to Firebase and the store submit. The `eas_upload` input SHALL be accepted and ignored.
+
+#### Scenario: Same major.minor installed
+- **WHEN** the develop button runs with app ticked and testers run a build of the same major.minor
+- **THEN** the update is published to channel `develop` and reaches those installs, and the new build still goes to Firebase
+
+#### Scenario: Publish fails
+- **WHEN** `eas update` fails on every attempt
+- **THEN** the job logs a warning and still distributes the build
+
+#### Scenario: Old caller
+- **WHEN** a caller passes `eas_upload: false`
+- **THEN** the run proceeds as any other, with no `eas upload`
+
 ### Requirement: e2e follows the ticked targets
 Each ticked app platform and web SHALL run its own e2e on the build of this run, and nothing else SHALL; there SHALL be no input that makes a run test-only. `skip_e2e` SHALL skip every e2e job and publish without it.
 

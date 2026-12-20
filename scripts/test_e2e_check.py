@@ -1,7 +1,7 @@
-"""Tests for the `Require e2e updates with app changes` step of e2e-check.yml (INF-2412).
+"""Tests for e2e-check.yml.
 
-The step's shell runs as written in the workflow, in throwaway repos with a branch `feat`
-cut from `main` (standing in for `origin/<base>`), with the inputs' defaults as env.
+The coverage step (INF-2496) runs as written in the workflow, in throwaway apps, with the
+inputs' defaults as env. The diff rule and the PR-body waiver are gone (INF-2540 D7).
 """
 
 import os
@@ -12,8 +12,7 @@ import unittest
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/e2e-check.yml"
-STEP = "Require e2e updates with app changes"
-INPUTS = ("source_paths", "ignore_paths", "native_paths", "web_paths")
+INPUTS = ("native_paths", "web_paths")
 
 
 def _block(lines: list[str], start: int) -> str:
@@ -44,137 +43,23 @@ def _default(text: str, name: str) -> str:
 
 TEXT = WORKFLOW.read_text()
 LINES = TEXT.splitlines()
-SCRIPT = _block(LINES, next(i for i, line in enumerate(LINES) if STEP in line))
 DEFAULTS = {n.upper(): _default(TEXT, n) for n in INPUTS}
 
 
-def run(files: list[str], body: str = "", **env: str) -> subprocess.CompletedProcess:
-    with tempfile.TemporaryDirectory() as d:
-        git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
-        subprocess.run(["git", "init", "-q", "-b", "main", d], check=True)
-        subprocess.run(
-            [*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True
-        )
-        subprocess.run(
-            [*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True
-        )
-        subprocess.run([*git, "checkout", "-q", "-b", "feat"], check=True)
-        for f in files:
-            p = Path(d, f)
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text("x\n")
-        subprocess.run([*git, "add", "-A"], check=True)
-        subprocess.run(
-            [*git, "commit", "-q", "--allow-empty", "-m", "change"], check=True
-        )
-        # No remote here: `git fetch` is a no-op, origin/main is the ref set above.
-        script = 'git() { [ "$1" = fetch ] && return 0; command git "$@"; }\n' + SCRIPT
-        full_env = {
-            **os.environ,
-            **DEFAULTS,
-            "BASE_REF": "main",
-            "PR_BODY": body,
-            "PR_DRAFT": "true",
-            **env,
-        }
-        return subprocess.run(
-            ["bash", "-e", "-c", script],
-            cwd=d,
-            env=full_env,
-            capture_output=True,
-            check=False,
-            text=True,
-        )
+class NoDiffRuleTest(unittest.TestCase):
+    """INF-2540 D7: app changes need no flow change, and the PR body is not read."""
 
+    def test_diff_rule_step_is_gone(self):
+        self.assertNotIn("Require e2e updates", TEXT)
+        self.assertNotIn("pull_request.body", TEXT)
 
-class E2ECheckTest(unittest.TestCase):
-    def assertPasses(self, files, body="", **env):
-        r = run(files, body, **env)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        return r.stdout
-
-    def assertFails(self, files, body="", **env):
-        r = run(files, body, **env)
-        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
-        return r.stdout
-
-    def test_no_app_change_passes(self):
-        out = self.assertPasses(["docs/a.md", ".github/workflows/x.yml"])
-        self.assertIn("No app source changed", out)
-
-    def test_tests_and_stories_need_no_update(self):
-        self.assertPasses(
-            [
-                "src/a.test.ts",
-                "src/b.stories.tsx",
-                "src/p/Screen.states.tsx",
-                "src/storybook/fixtures.ts",
-                "src/x/__tests__/y.ts",
-            ]
-        )
-
-    def test_app_change_without_e2e_fails_on_both(self):
-        out = self.assertFails(["src/a.ts"])
-        self.assertIn("iOS and Android (Maestro): this PR changes the app", out)
-        self.assertIn("Web (Playwright): this PR changes the app", out)
-
-    def test_app_change_with_both_passes(self):
-        self.assertPasses(["app/a.tsx", ".maestro/flows/a.yaml", "e2e/web/a.spec.ts"])
-
-    def test_native_only_fails_on_web(self):
-        out = self.assertFails(["app/a.tsx", ".maestro/subflows/a.yaml"])
-        self.assertIn("iOS and Android (Maestro): updated.", out)
-        self.assertIn("Web (Playwright): this PR changes the app", out)
-
-    def test_web_waiver_with_native_update_passes(self):
-        self.assertPasses(
-            ["app/a.tsx", ".maestro/flows/a.yaml"], "e2e-web: none — native-only screen"
-        )
-
-    def test_both_waived(self):
-        self.assertPasses(
-            ["src/a.ts"], "## Summary\r\n\r\ne2e: none — refactor, same behavior\r\n"
-        )
-
-    def test_waiver_forms(self):
-        for body in (
-            "- `e2e`: none – copy only",
-            "* e2e: None - copy only",
-            "E2E: none: copy only",
-        ):
-            with self.subTest(body=body):
-                self.assertPasses(["src/a.ts"], body)
-
-    def test_waiver_needs_a_reason(self):
-        self.assertFails(["src/a.ts"], "e2e: none")
-        self.assertFails(["src/a.ts"], "e2e: none — ")
-
-    def test_waiver_must_start_the_line(self):
-        self.assertFails(["src/a.ts"], "we said e2e: none — later")
-
-    def test_native_waiver_leaves_web_checked(self):
-        out = self.assertFails(["src/a.ts"], "e2e-native: none — web-only change")
-        self.assertIn("iOS and Android (Maestro): no update, waived", out)
-        self.assertIn("Web (Playwright): this PR changes the app", out)
-
-    def test_native_check_off(self):
-        out = self.assertPasses(["src/a.ts", "e2e/web/a.spec.ts"], NATIVE_PATHS="")
-        self.assertIn("check off for this repo", out)
-
-    # A ready PR needs no "passed locally" line (INF-2503); updated flows are enough.
-    FULL = ("app/a.tsx", ".maestro/flows/a.yaml", "e2e/web/a.spec.ts")
-
-    def test_ready_with_updated_flows_needs_no_local_line(self):
-        self.assertPasses(list(self.FULL), PR_DRAFT="false")
-
-    def test_ready_with_waiver_passes(self):
-        self.assertPasses(["src/a.ts"], "e2e: none — refactor", PR_DRAFT="false")
-
-    def test_ready_without_flows_or_waiver_still_fails(self):
-        self.assertFails(["src/a.ts"], PR_DRAFT="false")
-
-    def test_no_app_change_ready_passes(self):
-        self.assertPasses(["docs/a.md"], PR_DRAFT="false")
+    def test_old_inputs_are_still_accepted(self):
+        for name in ("source_paths", "ignore_paths"):
+            with self.subTest(name=name):
+                self.assertRegex(
+                    TEXT, rf"(?m)^      {name}:\n        description: \"Deprecated"
+                )
+                self.assertNotIn(f"inputs.{name}", TEXT)
 
 
 COVERAGE_STEP = "Every testID has an e2e flow"

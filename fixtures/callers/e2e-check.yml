@@ -1,18 +1,17 @@
-# E2E check: every app PR updates its e2e tests (INF-2412). Copy to
+# E2E check: the e2e suites reach every testID the app renders (INF-2496). Copy to
 # .github/workflows/e2e-check.yml in an app repo.
 #
-#   e2e   `e2e / check`: fails when the PR changes app/ or src/ but not the Maestro flows
-#         (.maestro/, iOS and Android) and the Playwright specs (e2e/web/). A PR that needs
-#         no e2e change writes `e2e: none — <reason>` in its body (or `e2e-native:` /
-#         `e2e-web:` for one platform); editing the body re-runs the check.
+#   e2e   `e2e / check`: fails when a testID in app/ or src/ appears in neither the Maestro
+#         flows (.maestro/, iOS and Android) nor the Playwright specs (e2e/web/) and
+#         e2e/uncovered.json does not list it with a reason. App changes need no flow
+#         change and the PR body is not read (INF-2540).
 #
-# Its own workflow, not a job in `PR`: it listens to `edited`, which `PR` does not.
 # An app with no Maestro flows yet passes `native_paths: ""` until it has some.
 name: E2E check
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read

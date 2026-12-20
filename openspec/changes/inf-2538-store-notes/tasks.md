@@ -8,11 +8,11 @@
 
 ## 2. Conventions
 
-- [ ] 2.1 `arami-works/conventions` `versioning.md` § Store notes, and runbook § 4
-- [ ] 2.2 dotfiles `changeset-every-pr.md`: app changesets add a store pair when users should hear about the change
+- [x] 2.1 `arami-works/conventions` `versioning.md` § Store notes, and runbook § 4
+- [x] 2.2 dotfiles `changeset-every-pr.md`: app changesets add a store pair when users should hear about the change
 
 ## 3. Rollout
 
-- [ ] 3.1 Merge, move `v2`
+- [x] 3.1 Merge, move `v2` (2.19.0)
 - [ ] 3.2 The next starlog Production run with Jace's OK: Play internal release notes set (ko-KR), App Store skipped until 1.x is live
 - [ ] 3.3 Close INF-2538

@@ -1,5 +1,15 @@
 # .github
 
+## 2.18.0
+
+### Minor Changes
+
+- [#359](https://github.com/arami-works/.github/pull/359) [`7c895f0`](https://github.com/arami-works/.github/commit/7c895f0d990e1d065971ef920b174a6aeca550cd) Thanks [@cheunjm](https://github.com/cheunjm)! - aramiworks plugin 0.4.0: the canonical parity test checks one story per Figma variant against a committed snapshot and shrinking baseline, and a new canonical layering test checks organisms and templates are built from lower layers.
+
+### Patch Changes
+
+- [#358](https://github.com/arami-works/.github/pull/358) [`855c282`](https://github.com/arami-works/.github/commit/855c2827d0586942acbfc58508fd349649d98e4d) Thanks [@cheunjm](https://github.com/cheunjm)! - cd: retry `eas env:set` in the Doppler sync, so two platform builds creating a new `EXPO_PUBLIC_*` at once no longer fail one of them.
+
 ## 2.17.1
 
 ### Patch Changes

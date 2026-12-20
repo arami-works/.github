@@ -20,7 +20,8 @@ Per platform, in this order:
      on iOS, when <env> is store-signed and --firebase-groups is set, the ad hoc
      <env>-internal profile when eas.json has one (an installable IPA for Firebase, the
      store IPA for TestFlight, INF-2404); then distribute: Firebase App Distribution (--firebase-groups) and, on master,
-     `eas submit` (--store-submit). No build is uploaded to EAS: testers get builds from
+     `eas submit` (--store-submit), then store_notes.py fills "What's new" (non-fatal,
+     INF-2538). No build is uploaded to EAS: testers get builds from
      Firebase, and the OTA needs no build on record;
   2. with --e2e: an Android APK this run's release part built (<env>, else <env>-internal)
      is copied; otherwise profile e2e-<env> (an Android APK or an iOS simulator build) is
@@ -464,6 +465,24 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                             main,
                             "--non-interactive",
                         ],
+                    )
+                )
+                # "What's new" from the changesets' store-en/store-ko lines (INF-2538). The
+                # binary is already submitted, so a failure only warns: fill it by hand.
+                steps.append(
+                    Step(
+                        "store notes",
+                        phase="publish",
+                        argv=[
+                            sys.executable,
+                            str(Path(__file__).resolve().with_name("store_notes.py")),
+                            platform,
+                            "--environment",
+                            env,
+                            "--eas-json",
+                            cfg.eas_json,
+                        ],
+                        fatal=False,
                     )
                 )
             else:

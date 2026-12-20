@@ -259,6 +259,7 @@ class PlanTest(unittest.TestCase):
                 "build master-apk",
                 "firebase master-apk",
                 "submit",
+                "store notes",
             ],
         )
         self.assertEqual(
@@ -279,8 +280,27 @@ class PlanTest(unittest.TestCase):
             ],
         )
         steps = cd_app.plan_platform(c, EAS, "ios")
-        self.assertEqual(names(steps), ["ota", "build master", "note", "submit"])
+        self.assertEqual(
+            names(steps), ["ota", "build master", "note", "submit", "store notes"]
+        )
         self.assertIn("store-signed", steps[2].note)
+
+    def test_store_notes_follow_submit_on_master_and_only_warn(self):
+        """INF-2538: What's new comes after eas submit; develop has neither."""
+        c = cfg(environment="master", message="v1.4.0", store_submit=True)
+        for platform in ("android", "ios"):
+            steps = cd_app.plan_platform(c, EAS, platform)
+            self.assertEqual(names(steps)[-2:], ["submit", "store notes"])
+            notes = steps[-1]
+            self.assertFalse(notes.fatal)
+            self.assertEqual(notes.phase, "publish")
+            self.assertTrue(notes.argv[1].endswith("/store_notes.py"))
+            self.assertEqual(
+                notes.argv[2:],
+                [platform, "--environment", "master", "--eas-json", "eas.json"],
+            )
+        steps = cd_app.plan_platform(cfg(store_submit=True), EAS, "android")
+        self.assertNotIn("store notes", names(steps))
 
     def test_master_android_aab_still_sends_an_apk_to_firebase(self):
         c = cfg(environment="master", message="v1.4.0", firebase_groups="qa")
@@ -335,6 +355,7 @@ class PlanTest(unittest.TestCase):
                 "firebase master-internal",
                 "submit asc key",
                 "submit",
+                "store notes",
             ],
         )
         self.assertNotIn("--refresh-ad-hoc-provisioning-profile", steps[1].argv)
@@ -350,7 +371,7 @@ class PlanTest(unittest.TestCase):
         }
         c = cfg(environment="master", message="v1.4.0", store_submit=True)
         steps = cd_app.plan_platform(c, eas, "ios")
-        self.assertEqual(names(steps), ["ota", "build master", "submit"])
+        self.assertEqual(names(steps), ["ota", "build master", "submit", "store notes"])
 
     def test_internal_profile_must_build_an_apk(self):
         eas = json.loads(json.dumps(EAS))
@@ -1127,8 +1148,8 @@ class SubmitAscKeyTest(unittest.TestCase):
     def test_ios_submit_fills_the_key_first_when_the_run_has_one(self):
         c = cfg(environment="master", message="v1.4.0", store_submit=True, asc_key=True)
         steps = cd_app.plan_platform(c, EAS, "ios")
-        self.assertEqual(names(steps)[-2:], ["submit asc key", "submit"])
-        argv = steps[-2].argv
+        self.assertEqual(names(steps)[-3:], ["submit asc key", "submit", "store notes"])
+        argv = steps[-3].argv
         i = argv.index("submit-asc-key")
         self.assertEqual(argv[i : i + 3], ["submit-asc-key", "--environment", "master"])
 
@@ -1324,8 +1345,8 @@ class PhaseTest(unittest.TestCase):
             store_submit=True,
         )
         plan = cd_app.plan_platform(c, EAS, "android")
-        self.assertEqual(names(plan), ["ota", "submit"])
-        self.assertIn("/out/android/master.aab", plan[-1].argv)
+        self.assertEqual(names(plan), ["ota", "submit", "store notes"])
+        self.assertIn("/out/android/master.aab", plan[-2].argv)
 
     def test_all_phase_keeps_the_old_order(self):
         c = cfg(platforms=["ios"], firebase_groups="testers")

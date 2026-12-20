@@ -21,6 +21,11 @@ on:
         required: false
         type: string
         default: "3.0.3"
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/store_notes.py from (the self-test passes the PR head)"
+        required: false
+        type: string
+        default: "v2"
 
 permissions:
   contents: read
@@ -70,3 +75,27 @@ jobs:
           # Parses every changeset and rejects unknown package names, so a bad
           # file fails here and not later in the Version Packages PR.
           npx --yes "@changesets/cli@$CHANGESETS_VERSION" status --since="origin/$BASE_REF"
+
+      # INF-2538: store-en/store-ko lines become the stores' "What's new", so they come in
+      # pairs, after the summary, at most 500 characters each.
+      - name: Check store notes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          files=()
+          while IFS= read -r f; do
+            if [ -n "$f" ] && [ "$f" != ".changeset/README.md" ] && [ -f "$f" ] && grep -q -E '^[[:space:]]*store-[a-z]{2}:' "$f"; then
+              files+=("$f")
+            fi
+          done < <(git diff --name-only --diff-filter=AM "origin/$BASE_REF...HEAD" -- '.changeset/*.md')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No store notes in this PR's changesets"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/aramiworks-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          python3 "$dir/scripts/store_notes.py" lint "${files[@]}"

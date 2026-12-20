@@ -1,20 +1,14 @@
 name: E2E check
 
-# Fails an app PR that changes the app but not its e2e tests (INF-2412). Every app change
-# updates the Maestro flows (iOS and Android) and the Playwright specs (web) in the same PR,
-# so the suites that run after each publish (e2e-maestro.yml) cover what shipped.
+# Checks on every app PR that the e2e suites reach every testID the app renders, or that
+# e2e/uncovered.json lists it with the reason (INF-2496), so the suites that run after each
+# publish (e2e-maestro.yml) cover what shipped.
 #
-# A PR that needs no new or changed e2e step says so in its body, with a reason:
+# It no longer requires an app change to touch the flows, and reads no PR-body waiver
+# (INF-2540 D7): that rule asked for busywork or an unverified reason and did not catch
+# the iOS-only failures that cost. `source_paths` and `ignore_paths` are ignored.
 #
-#   e2e: none — <reason>          both platforms
-#   e2e-native: none — <reason>   Maestro only (iOS and Android)
-#   e2e-web: none — <reason>      Playwright only
-#
-# Callers run it from their own `E2E check` workflow (fixtures/callers/e2e-check.yml), not
-# from `PR`: it re-runs when the PR body is edited, and `PR` does not listen to `edited`.
-# It also checks on every PR that the suites reach every testID the app renders, or that
-# e2e/uncovered.json lists it with the reason (INF-2496).
-#
+# Callers run it from their own `E2E check` workflow (fixtures/callers/e2e-check.yml).
 # The check is `e2e / check`. `changeset-release/*` and `dependabot/*` are exempt.
 
 on:
@@ -26,22 +20,22 @@ on:
         type: string
         default: ""
       source_paths:
-        description: "Extended regex for app files whose change needs an e2e update."
+        description: "Deprecated and ignored (INF-2540): app changes no longer need a flow change."
         required: false
         type: string
-        default: "^(app|src)/"
+        default: ""
       ignore_paths:
-        description: "Extended regex for files under source_paths that never need one (unit tests, stories, Storybook fixtures)."
+        description: "Deprecated and ignored (INF-2540)."
         required: false
         type: string
-        default: '(\.test\.[jt]sx?$|\.stories\.[jt]sx?$|\.states\.[jt]sx?$|\.story\.[jt]sx?$|/__tests__/|/__mocks__/|^src/storybook/)'
+        default: ""
       native_paths:
-        description: "Extended regex for the Maestro flows (iOS and Android). Empty turns the native check off (an app with no flows yet)."
+        description: "Extended regex for the Maestro flows (iOS and Android). Empty turns the native coverage check off (an app with no flows yet)."
         required: false
         type: string
         default: '^\.maestro/'
       web_paths:
-        description: "Extended regex for the Playwright specs. Empty turns the web check off."
+        description: "Extended regex for the Playwright specs. Empty turns the web coverage check off."
         required: false
         type: string
         default: "^e2e/web/"
@@ -56,59 +50,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Require e2e updates with app changes
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
-          SOURCE_PATHS: ${{ inputs.source_paths }}
-          IGNORE_PATHS: ${{ inputs.ignore_paths }}
-          NATIVE_PATHS: ${{ inputs.native_paths }}
-          WEB_PATHS: ${{ inputs.web_paths }}
-        run: |
-          # Diff against the PR's own base, so each stack layer carries its own e2e update.
-          git fetch --no-tags origin "$BASE_REF"
-          changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
-
-          source=$(printf '%s\n' "$changed" | grep -E "$SOURCE_PATHS" | grep -Ev "$IGNORE_PATHS" || true)
-          if [ -z "$source" ]; then
-            echo "No app source changed; no e2e update needed."
-            exit 0
-          fi
-          echo "App files changed:"
-          printf '%s\n' "$source" | sed 's/^/  /'
-
-          # `e2e[-native|-web]: none — <reason>` at the start of a line; the reason is required.
-          waived() {
-            printf '%s\n' "$PR_BODY" | tr -d '\r' \
-              | grep -qiE "^[[:space:]>*-]*\`?e2e$1\`?:[[:space:]]*none[[:space:]]*(—|–|-|:)+[[:space:]]*[^[:space:]]"
-          }
-
-          fail=0
-          check() { # platform, path regex, waiver suffix, what to update
-            [ -n "$2" ] || { echo "$1: check off for this repo."; return; }
-            if printf '%s\n' "$changed" | grep -qE "$2"; then
-              echo "$1: updated."
-            elif waived "" || waived "$3"; then
-              echo "$1: no update, waived in the PR body."
-            else
-              echo "::error::$1: this PR changes the app but not $4. Add or update the steps that cover the change, or write 'e2e$3: none — <reason>' in the PR body."
-              fail=1
-            fi
-          }
-          check "iOS and Android (Maestro)" "$NATIVE_PATHS" "-native" "the Maestro flows ($NATIVE_PATHS)"
-          check "Web (Playwright)" "$WEB_PATHS" "-web" "the Playwright specs ($WEB_PATHS)"
-
-          exit "$fail"
 
       # INF-2496: every testID the app renders is reached by both suites, or is listed in
       # e2e/uncovered.json ({"native": {"<id>": "<reason>"}, "web": {...}}) with the reason.
       # Runs on every PR, so an entry whose testID is gone fails too and the list only shrinks.
       - name: Every testID has an e2e flow
-        if: ${{ !cancelled() }}
         env:
           NATIVE_PATHS: ${{ inputs.native_paths }}
           WEB_PATHS: ${{ inputs.web_paths }}

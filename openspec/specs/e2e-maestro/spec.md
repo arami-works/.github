@@ -95,8 +95,15 @@ When the `E2E_TEST_ACCOUNTS` secret is set, the job SHALL export the platform's 
 - **WHEN** the secret has no `ios` key and the `ios` job runs
 - **THEN** the job fails with `E2E_TEST_ACCOUNTS has no ios entry`
 
-### Requirement: e2e runs test analytics
-Every job SHALL export `E2E_RUN_ID` and `MAESTRO_E2E_RUN_ID` as the workflow run id, which apps put on every analytics event of the run (`e2e_run`). When the secret `MIXPANEL_E2E_SERVICE_ACCOUNT` (JSON `username`, `secret`) and the Environment variable `MIXPANEL_PROJECT_ID` are both set, the android and ios jobs SHALL export a masked `MAESTRO_MIXPANEL_AUTH` (the HTTP Basic value; the raw secret never reaches the flows) and `MAESTRO_MIXPANEL_PROJECT_ID`, and redact the auth value from failure artifacts; with either unset they export none of them.
+### Requirement: e2e run id
+Every job SHALL export `E2E_RUN_ID` and `MAESTRO_E2E_RUN_ID` as the workflow run id, which apps put on every analytics event of the run (`e2e_run`).
+
+#### Scenario: Run id in flows
+- **WHEN** a flow opens `${MAESTRO_APP_ID}://e2e/analytics?run=${MAESTRO_E2E_RUN_ID}`
+- **THEN** the app receives this workflow run's id
+
+### Requirement: Mixpanel reader for analytics checks
+When the secret `MIXPANEL_E2E_SERVICE_ACCOUNT` (JSON `username`, `secret`) and the Environment variable `MIXPANEL_PROJECT_ID` are both set, the android and ios jobs SHALL export a masked `MAESTRO_MIXPANEL_AUTH` (the HTTP Basic value) and `MAESTRO_MIXPANEL_PROJECT_ID`, never the raw secret, and redact the auth value from failure artifacts. With either unset they export neither.
 
 #### Scenario: No Mixpanel reader
 - **WHEN** `MIXPANEL_PROJECT_ID` is unset

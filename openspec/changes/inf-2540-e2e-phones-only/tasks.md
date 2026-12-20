@@ -7,10 +7,10 @@
 
 ## 2. Phones only (layer 2)
 
-- [ ] 2.1 `e2e-maestro.yml` iOS: remove the simulator boot, the retry on a fresh simulator and the build-on-simulator path; `ios-prefer-real-device` ignored with a warning
-- [ ] 2.2 `e2e-maestro.yml` Android: remove the macOS AVD and the Linux `android-emulator-runner` paths; `android-prefer-real-device` ignored with a warning
-- [ ] 2.3 No usable phone: wait only for a held lock; otherwise fail naming the reason (missing, unauthorized, locked, not in Developer Mode, not in the profile)
-- [ ] 2.4 Self-test and spec updated; CLAUDE.md row
+- [x] 2.1 `e2e-maestro.yml` iOS: remove the simulator boot, the retry on a fresh simulator and the build-on-simulator path; `ios-prefer-real-device` ignored with a warning
+- [x] 2.2 `e2e-maestro.yml` Android: remove the macOS AVD and the Linux `android-emulator-runner` paths; `android-prefer-real-device` ignored with a warning
+- [x] 2.3 No usable phone: wait only for a held lock; otherwise fail naming the reason (missing, unauthorized, locked, not in Developer Mode, not in the profile)
+- [x] 2.4 Self-test and spec updated; CLAUDE.md row
 
 ## 3. Fail fast (layer 3)
 

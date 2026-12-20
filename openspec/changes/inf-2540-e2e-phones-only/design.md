@@ -6,11 +6,11 @@ On 2026-12-20, failures across the four apps:
 
 | Where | What failed | Cost |
 |---|---|---|
-| giveandtake `Develop` (6 runs) | `cd / e2e / ios`: `extendedWaitUntil` `tab-index` timeout, then `Element not found: settings-sign-out`; retry on a fresh simulator fails the same way | build + suite + suite, each run |
+| giveandtake `Develop` (6 runs) | `cd / e2e / ios`: `extendedWaitUntil` `tab-index` timeout, then `Element not found: settings-sign-out`; retry on the same iPhone fails the same way | build + suite + suite, each run |
 | starlog #383, giveandtake INF-2520 | `e2e / check`: app changed without `.maestro/` and `e2e/web/` changes | a waiver line or busywork flow edits |
 | giveandtake run 50537516062 | iOS failed; web and Android passed | — |
 
-The giveandtake run had no `e2e-app-ios-device` artifact ("No device IPA in the artifact; using a simulator").
+Correction (2026-12-21): the giveandtake run did run on the iPhone (`E2E_REAL_DEVICE: 1`); the "using a simulator" text first quoted here was the script's own source, not its output. arami, aramiclaw and giveandtake's latest Develop e2e all ran on real phones, so removing the fallback (D3) changes no current run.
 
 ## Decisions
 
@@ -59,3 +59,18 @@ The giveandtake run had no `e2e-app-ios-device` artifact ("No device IPA in the 
 - **Problem:** with D3 there is no simulator, so a run without `e2e-app-ios-device` cannot test iOS.
 - **Choice:** when e2e covers iOS, `cd_app.py build` always produces and uploads an iPhone-installable IPA (`<env>` when it is not store-signed, else `<env>-internal`), and fails the build, naming the missing profile, when the app has neither. **Proposed by:** ai. **Chosen by:** ai. **Impact:** med.
 - **Rationale:** the failure belongs at build, where it is cheap and names the fix, not at e2e.
+
+### D9 The ios job requires app-artifact
+- **Problem:** without a simulator, the iOS `setup-command`/`build-command` path has nothing to build for.
+- **Choice:** the ios job fails at once when `app-artifact` is empty and installs only `<app-artifact>-ios-device`. Android keeps its build path, since an APK installs on the phone. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+- **Rationale:** every caller passes `app-artifact` from `cd.yml`; a clear error beats a build that can never be installed.
+
+### D10 Device check on every wait loop
+- **Problem:** a job waiting for a held phone could hang until its timeout if the phone is unplugged meanwhile.
+- **Choice:** both jobs re-check the phones on each poll and fail with the reason as soon as none is usable or held. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+- **Rationale:** D4 asks for a fast failure on an unusable phone; that holds during the wait too.
+
+### D11 iOS "locked" is not detected
+- **Problem:** D4 lists a locked phone as a reason, but `devicectl` does not report lock state reliably.
+- **Choice:** iOS reports not paired, unavailable, not booted, Developer Mode off and not in the profile; a locked iPhone surfaces as a maestro-runner launch error. Android reports `not booted` separately. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low. `revisit`
+- **Rationale:** a check that can't be trusted would fail good runs.

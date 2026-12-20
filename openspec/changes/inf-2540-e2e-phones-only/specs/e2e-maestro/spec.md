@@ -11,6 +11,14 @@ The `android` and `ios` jobs SHALL run the suite on a phone attached to the runn
 - **WHEN** a caller passes `ios-prefer-real-device: false`
 - **THEN** the job warns that the input is ignored and runs on the iPhone
 
+#### Scenario: Linux runner
+- **WHEN** a caller passes a Linux `android-runner` or `ios-runner`
+- **THEN** the job fails before taking a Studio slot, saying only a macOS runner with a phone is supported
+
+#### Scenario: iOS without app-artifact
+- **WHEN** the `ios` job runs with an empty `app-artifact`
+- **THEN** it fails at once: native iOS e2e needs the device IPA from `<app-artifact>-ios-device`, and there is no simulator to build for
+
 ### Requirement: No usable phone fails at once
 When the only phone is held by another job, the job SHALL wait for its lock as before. When no phone is usable for any other reason, the job SHALL fail at once with an error naming the reason: none attached, not authorized, offline, locked, Developer Mode off, or UDID not in the provisioning profile of `<app-artifact>-ios-device` (INF-2540 D4).
 

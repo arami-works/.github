@@ -1044,8 +1044,8 @@ jobs:
           overwrite: true
 
       # The Firebase IPA, signed for the team's iPhones: e2e runs it on a phone plugged
-      # into the Studio and falls back to e2e-app-ios on a simulator (INF-2439). Absent
-      # when this run sent no IPA to Firebase.
+      # into the Studio (INF-2439), and fails without it, since there is no simulator
+      # (INF-2540). Absent when this run sent no IPA to Firebase.
       - name: Upload iOS device build
         id: e2e_upload_ios_device
         if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'

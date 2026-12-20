@@ -1,5 +1,19 @@
 # .github
 
+## 2.21.0
+
+### Minor Changes
+
+- [#374](https://github.com/arami-works/.github/pull/374) [`51db278`](https://github.com/arami-works/.github/commit/51db278f1420806faac9e47260062b41560b3922) Thanks [@cheunjm](https://github.com/cheunjm)! - Every app runs the same PR checks: `stories.yml` runs `npm run stories:check` and `db.yml` checks `src/shared/api/supabase/database.types.ts` by default, the `pr.yml` template takes no per-app inputs, and `callers-sync.yml` keeps every app's `pr.yml` and `e2e-check.yml` equal to the templates.
+
+- [#373](https://github.com/arami-works/.github/pull/373) [`289882b`](https://github.com/arami-works/.github/commit/289882b932f18de2f77af3686277e9dee7ede245) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro: export the run id (`E2E_RUN_ID`, `MAESTRO_E2E_RUN_ID`) and, with `MIXPANEL_E2E_SERVICE_ACCOUNT` and `MIXPANEL_PROJECT_ID`, a Mixpanel reader, so flows can check the run's analytics events (INF-2536).
+
+- [#375](https://github.com/arami-works/.github/pull/375) [`0cfb853`](https://github.com/arami-works/.github/commit/0cfb853c66747cc6d558a883521f80aa16e765c2) Thanks [@cheunjm](https://github.com/cheunjm)! - `e2e-maestro.yml` runs native e2e only on real phones: the simulator and emulator paths are gone, the `*-prefer-real-device` and emulator/simulator inputs are ignored with a warning, the ios job needs `app-artifact`, and a job with no usable phone fails at once naming the reason (it waits only while another job holds the phone).
+
+### Patch Changes
+
+- [#371](https://github.com/arami-works/.github/pull/371) [`bdbf3a4`](https://github.com/arami-works/.github/commit/bdbf3a456a96e0392651206e3291cfc7c4b0b307) Thanks [@cheunjm](https://github.com/cheunjm)! - The story-figma-parity test fails when the Figma snapshot lists a set name or node ID twice.
+
 ## 2.20.0
 
 ### Minor Changes

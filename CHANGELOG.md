@@ -1,5 +1,11 @@
 # .github
 
+## 2.20.0
+
+### Minor Changes
+
+- [#368](https://github.com/arami-works/.github/pull/368) [`0bd1a96`](https://github.com/arami-works/.github/commit/0bd1a965e16221cee6141f3ab78a66c6cefc0fff) Thanks [@cheunjm](https://github.com/cheunjm)! - Node 24 by default in `ci.yml` and `changeset-version.yml`; `db.yml` runs an app's `test:db` script against its local Supabase, with Realtime on.
+
 ## 2.19.0
 
 ### Minor Changes

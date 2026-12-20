@@ -862,7 +862,7 @@ jobs:
             exit 0
           fi
           python3 - <<'PY'
-          import json, os, subprocess
+          import json, os, subprocess, time
           env = os.environ["EAS_ENV"]
           out = subprocess.run(["doppler", "secrets", "download", "--no-file", "--format", "json"],
                                check=True, capture_output=True, text=True).stdout
@@ -870,9 +870,18 @@ jobs:
           values = json.loads(out)
           for name in names:
               print(f"Syncing {name} -> EAS {env}", flush=True)
-              subprocess.run(["eas", "env:set", env, "--name", name, "--value", str(values[name]),
-                              "--visibility", "plaintext", "--non-interactive"],
-                             check=True, stdout=subprocess.DEVNULL)
+              cmd = ["eas", "env:set", env, "--name", name, "--value", str(values[name]),
+                     "--visibility", "plaintext", "--non-interactive"]
+              # INF-2528: both platforms' build jobs run this at once; when a name is new to
+              # EAS both create it and the slower one fails with "already has an environment
+              # variable named ...". env:set updates an existing name, so a retry succeeds.
+              for attempt in range(3):
+                  if subprocess.run(cmd, stdout=subprocess.DEVNULL).returncode == 0:
+                      break
+                  if attempt == 2:
+                      raise SystemExit(f"eas env:set {name} failed 3 times")
+                  print(f"eas env:set {name} failed; retrying in 10 s", flush=True)
+                  time.sleep(10)
           print(f"{len(names)} EXPO_PUBLIC_* values synced to EAS {env}")
           PY
 

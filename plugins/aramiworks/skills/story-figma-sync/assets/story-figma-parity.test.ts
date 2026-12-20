@@ -215,6 +215,15 @@ describeSnapshot("one story per Figma variant", () => {
     expect(stale).toEqual([]);
   });
 
+  // Two PRs that each add the same set merge cleanly into two entries.
+  it("lists each set name and node ID once", () => {
+    const seen = new Set<string>();
+    const repeated = sets
+      .flatMap((s) => [s.name, s.id, ...s.variants.map((v) => v.id)])
+      .filter((key) => seen.has(key) || !seen.add(key));
+    expect(repeated).toEqual([]);
+  });
+
   it("every UNSTORIED_SETS and FRAME_STORY_FILES entry gives a reason", () => {
     const blank = Object.entries({ ...UNSTORIED_SETS, ...FRAME_STORY_FILES })
       .filter(([, reason]) => !reason.trim())

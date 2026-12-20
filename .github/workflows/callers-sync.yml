@@ -1,0 +1,99 @@
+name: Callers sync
+
+# INF-2534: every app runs the same PR checks. fixtures/callers/pr.yml and e2e-check.yml
+# are each app's .github/workflows/pr.yml and e2e-check.yml, byte for byte. When they change
+# on main (or on dispatch), this opens or updates one PR per app that overwrites them with
+# scripts/sync_callers.py, adds an empty changeset and turns on auto-merge, so GitHub merges
+# it once the app's required checks pass. An app meets the checks through its package.json
+# scripts and committed database.types.ts, never through inputs.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fixtures/callers/pr.yml"
+      - "fixtures/callers/e2e-check.yml"
+      - "scripts/sync_callers.py"
+      - ".github/workflows/callers-sync.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: callers-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync (${{ matrix.repo }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [arami, aramiclaw, giveandtake, starlog, expo-app-template]
+    steps:
+      - name: Mint arami-bot token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          owner: arami-works
+          repositories: ${{ matrix.repo }}
+          permission-contents: write
+          permission-pull-requests: write
+          # The synced files are workflows.
+          permission-workflows: write
+
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: arami-works/${{ matrix.repo }}
+          token: ${{ steps.app.outputs.token }}
+          path: target
+
+      - name: Sync caller workflows
+        id: sync
+        shell: bash
+        run: |
+          changed="$(python3 source/scripts/sync_callers.py --callers source/fixtures/callers --repo target)"
+          echo "$changed"
+          if [ -n "$changed" ] && [ -f target/.changeset/config.json ]; then
+            # One file per source commit, as in agent-rules-sync.yml.
+            printf -- '---\n---\n' > "target/.changeset/callers-sync-${GITHUB_SHA::7}.md"
+          fi
+          {
+            echo "changed<<EOF"
+            echo "$changed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the pull request
+        id: pr
+        if: ${{ steps.sync.outputs.changed != '' }}
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app.outputs.token }}
+          path: target
+          branch: chore/callers-sync
+          delete-branch: true
+          commit-message: "ci: sync PR callers from arami-works/.github"
+          title: "ci: sync PR callers from arami-works/.github"
+          body: |
+            Synced from `fixtures/callers/pr.yml` and `e2e-check.yml` in arami-works/.github (${{ github.sha }}), so every app runs the same PR checks (INF-2534).
+
+            These files are generated; change them in arami-works/.github, not here. Auto-merge is on: GitHub merges this once the required checks pass.
+
+            🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+      - name: Turn on auto-merge
+        if: ${{ steps.pr.outputs.pull-request-url != '' && steps.pr.outputs.pull-request-operation != 'closed' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ steps.pr.outputs.pull-request-url }}
+        run: gh pr merge "$PR_URL" --auto --squash

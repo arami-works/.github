@@ -22,10 +22,10 @@ on:
         type: boolean
         default: true
       types_path:
-        description: "Generated types file to compare with `supabase gen types typescript --schema public`. Empty skips the check."
+        description: "Generated types file to compare with `supabase gen types typescript --schema public` (INF-2534: every app commits it). Empty skips the check."
         required: false
         type: string
-        default: ""
+        default: "src/shared/api/supabase/database.types.ts"
       node_version:
         description: "Node.js for the app's `test:db` script."
         required: false

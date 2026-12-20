@@ -1,5 +1,13 @@
 # .github
 
+## 2.17.1
+
+### Patch Changes
+
+- [#357](https://github.com/arami-works/.github/pull/357) [`5a2c318`](https://github.com/arami-works/.github/commit/5a2c318fc258b97eb12b5d23e5ae78b1f3b0fbc2) Thanks [@cheunjm](https://github.com/cheunjm)! - cd, e2e-maestro, ota-check and stories install the npm the app pins (packageManager) before npm ci, as ci.yml does, so a lockfile written by npm 11 installs on Node 20.
+
+- [#355](https://github.com/arami-works/.github/pull/355) [`8420bda`](https://github.com/arami-works/.github/commit/8420bdaec0059f344dc08e2b7ade8c1c11d9ccfb) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml runs on Node 24 by default, so `npm ci` accepts lockfiles written by npm 11.
+
 ## 2.17.0
 
 ### Minor Changes

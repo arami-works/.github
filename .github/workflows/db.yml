@@ -2,7 +2,8 @@ name: DB
 
 # The app's Supabase database on a fresh local instance (INF-2415): applies every migration,
 # lints the schema, runs the pgTAP tests in supabase/tests (RLS is the main privacy control)
-# and checks the generated types are current.
+# and checks the generated types are current. An app whose package.json has a `test:db` script
+# gets it run after the pgTAP tests, against the same instance with Realtime on (INF-2534).
 #
 # Callers run it as job `db` in their `PR` workflow (fixtures/callers/pr.yml), so the check
 # is `db / supabase`. Always a GitHub-hosted runner: `supabase db start` needs Docker.
@@ -25,6 +26,11 @@ on:
         required: false
         type: string
         default: ""
+      node_version:
+        description: "Node.js for the app's `test:db` script."
+        required: false
+        type: string
+        default: "24"
       working_directory:
         description: "Directory holding supabase/."
         required: false
@@ -43,6 +49,15 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
     steps:
       - uses: actions/checkout@v7
+      # `test:db` (INF-2534): tests that need the local Supabase, e.g. a Realtime consumer.
+      - name: Find test:db
+        id: testdb
+        run: |
+          if [ -f package.json ] && jq -e '.scripts["test:db"]' package.json >/dev/null; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: ${{ inputs.supabase_version }}
@@ -52,9 +67,12 @@ jobs:
       # outgoing connection can hold one when a container binds it ("address already in use",
       # INF-2499). Retry up to 3 times, clearing the half-started stack in between.
       - name: Apply migrations
+        env:
+          # `test:db` may subscribe to Realtime, so keep it for apps that have the script.
+          EXCLUDE: ${{ steps.testdb.outputs.has == 'true' && 'studio,imgproxy,vector,logflare,edge-runtime,storage-api,postgres-meta' || 'studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postgres-meta' }}
         run: |
           for attempt in 1 2 3; do
-            if supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postgres-meta; then
+            if supabase start -x "$EXCLUDE"; then
               exit 0
             fi
             echo "::warning::supabase start failed (attempt $attempt of 3)"
@@ -72,6 +90,27 @@ jobs:
             exit 0
           fi
           supabase test db
+      - uses: actions/setup-node@v7
+        if: steps.testdb.outputs.has == 'true'
+        with:
+          node-version: ${{ inputs.node_version }}
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        if: steps.testdb.outputs.has == 'true'
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
+      # The script installs what it needs; it gets the instance's URL and keys.
+      - name: Run test:db
+        if: steps.testdb.outputs.has == 'true'
+        run: |
+          eval "$(supabase status -o env --override-name api.url=SUPABASE_URL --override-name auth.anon_key=SUPABASE_ANON_KEY --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY)"
+          export SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY
+          npm run test:db
       - name: Generated types are current
         if: inputs.types_path != ''
         env:

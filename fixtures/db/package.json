@@ -1,0 +1,7 @@
+{
+  "name": "fixture-db",
+  "private": true,
+  "scripts": {
+    "test:db": "node test-db.js"
+  }
+}

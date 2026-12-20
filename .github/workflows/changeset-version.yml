@@ -37,7 +37,7 @@ on:
       node-version:
         required: false
         type: string
-        default: "22"
+        default: "24"
       install-command:
         description: "Project install step run before the tooling install (e.g. 'npm ci --legacy-peer-deps'). Empty skips it."
         required: false

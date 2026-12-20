@@ -6,5 +6,5 @@
 ## 2. Docs and release
 
 - [x] 2.1 `CLAUDE.md` row for `e2e-check.yml`
-- [ ] 2.2 Minor changeset; release; `v2` moves
-- [ ] 2.3 Apps drop `scripts/e2e-coverage.test.ts`; `@aramiworks/expo-config` deprecates `e2e-coverage`
+- [x] 2.2 Minor changeset; release; `v2` moves
+- [x] 2.3 Apps drop `scripts/e2e-coverage.test.ts`; `@aramiworks/expo-config` deprecates `e2e-coverage`

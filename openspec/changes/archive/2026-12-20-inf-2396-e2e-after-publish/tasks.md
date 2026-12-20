@@ -1,3 +1,5 @@
+> Superseded by INF-2455 (archive/2026-12-20-inf-2455-e2e-gate): e2e runs before publish and the `e2e` box is gone, so this change was archived without syncing its specs. `skip_e2e`, Playwright web e2e (INF-2405) and the app rollouts (INF-2397-2399) shipped; INF-2400 (arami flows) and giveandtake iOS signing stay open on their own issues.
+
 ## 1. Shared pipeline (INF-2396)
 
 - [ ] 1.1 `e2e-maestro.yml`: web job in the environment, `web` account export, `MAESTRO_APP_ID` = `web-url`

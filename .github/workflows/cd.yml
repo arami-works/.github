@@ -173,7 +173,7 @@ on:
         default: ""
       node_version:
         type: string
-        default: "20"
+        default: "24"
       install_command:
         description: "Dependency install command; empty skips it"
         type: string

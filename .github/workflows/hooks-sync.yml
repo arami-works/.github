@@ -31,6 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { repo: arami, kind: npm }
           - { repo: aramiclaw, kind: npm }
           - { repo: starlog, kind: npm }
           - { repo: giveandtake, kind: npm }

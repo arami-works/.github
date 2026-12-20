@@ -17,10 +17,10 @@ on:
         type: string
         default: "24"
       check_command:
-        description: "Runs before the tests, e.g. `npm run stories:check` (story tree matches the taxonomy). Empty skips it."
+        description: "Runs before the tests: the app's story tree matches its taxonomy (INF-2534). Empty skips it."
         required: false
         type: string
-        default: ""
+        default: "npm run stories:check"
       test_command:
         description: "Runs the story tests."
         required: false

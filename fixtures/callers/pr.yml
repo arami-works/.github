@@ -1,18 +1,19 @@
-# PR: every pull request check and automation in one workflow (INF-1983, INF-2151), modelled
-# on starlog. Copy to .github/workflows/pr.yml.
+# PR: every pull request check and automation in one workflow (INF-1983, INF-2151, INF-2534).
+# Every app's .github/workflows/pr.yml is this file, byte for byte: callers-sync.yml opens a PR
+# in each app when it changes. Change it here, never in an app; an app meets the checks
+# through its package.json scripts (lint, typecheck, test, format:check, stories:check,
+# test:stories, optional test:db) and its committed database.types.ts.
 #
-#   ci          `ci / gate`, a required check: keep the job id. Set the preset and slot
-#               overrides for the repo (develop.yml's `ci` job takes the same). With
-#               `migration_paths` it also runs the migration checks (D3).
-#   db          `db / supabase`: migrations, schema lint, pgTAP tests, generated types (INF-2415)
-#   stories     `stories / vitest`: every Storybook story and play function in Chromium
-#   ota         `ota / fingerprint` (Expo apps): a native change needs a minor changeset (INF-2475)
+#   ci          `ci / gate`, a required check: keep the job id. develop.yml's `ci` job takes
+#               the same slots. `migration_paths` adds the migration checks (D3).
+#   db          `db / supabase`: migrations, schema lint, pgTAP tests, `test:db`, generated types
+#   stories     `stories / vitest`: `stories:check`, then every story and play function in Chromium
+#   ota         `ota / fingerprint`: a native change needs a minor changeset (INF-2475)
 #   changeset   `changeset / check`, a required check: keep the job id
 #   decisions   decision-log dispatch when a feat/ or fix/ PR merges (D4)
 #
-# Drop `migration_paths` and `db` in a repo without Supabase migrations. Every check here is
-# required: list `db / supabase`, `stories / vitest` and `ota / fingerprint` in the repo's
-# `extra_checks`. Drop `ota` in a repo that is not an Expo app.
+# Every check here is required: the repo's `extra_checks` list `e2e / check`, `db / supabase`,
+# `stories / vitest` and `ota / fingerprint`.
 name: PR
 
 on:
@@ -34,6 +35,8 @@ jobs:
     secrets: inherit
     with:
       preset: node
+      # Coverage totals in the job summary (INF-2504); the gate is Jest's coverageThreshold.
+      coverage_directory: coverage
       migration_paths: "supabase/migrations/**/*.sql"
 
   db:
@@ -41,16 +44,12 @@ jobs:
     permissions:
       contents: read
     uses: arami-works/.github/.github/workflows/db.yml@v2
-    # with:
-    #   types_path: src/shared/api/supabase/database.types.ts
 
   stories:
     if: github.event.action != 'closed'
     permissions:
       contents: read
     uses: arami-works/.github/.github/workflows/stories.yml@v2
-    with:
-      check_command: npm run stories:check
 
   # The OTA runtime is the version's major.minor (INF-2473): a patch ships over the air, so
   # it must not change the native side. Check: ota / fingerprint.

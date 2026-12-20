@@ -1,5 +1,5 @@
-# E2E check: the e2e suites reach every testID the app renders (INF-2496). Copy to
-# .github/workflows/e2e-check.yml in an app repo.
+# E2E check: the e2e suites reach every testID the app renders (INF-2496). Every app's
+# .github/workflows/e2e-check.yml is this file, byte for byte (callers-sync.yml, INF-2534).
 #
 #   e2e   `e2e / check`: fails when a testID in app/ or src/ appears in neither the Maestro
 #         flows (.maestro/, iOS and Android) nor the Playwright specs (e2e/web/) and

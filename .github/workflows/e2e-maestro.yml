@@ -275,6 +275,15 @@ jobs:
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
 
       # The Studio already has Java 17 and a warm ~/.gradle.
       - uses: actions/setup-java@v6
@@ -869,6 +878,15 @@ jobs:
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
 
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
         if: inputs.supabase-cli
@@ -1353,6 +1371,15 @@ jobs:
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           registry-url: ${{ inputs.registry-scope != '' && 'https://npm.pkg.github.com' || '' }}
           scope: ${{ inputs.registry-scope }}
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
 
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
         if: inputs.supabase-cli

@@ -97,6 +97,17 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        if: steps.level.outputs.level != 'minor' && steps.level.outputs.level != 'major'
+        working-directory: ${{ inputs.working_directory }}
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
 
       - name: Compare native fingerprints
         env:

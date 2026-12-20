@@ -40,6 +40,15 @@ jobs:
         with:
           node-version: ${{ inputs.node_version }}
           cache: npm
+      # INF-2507: a lockfile written by the npm a repo pins (packageManager) fails `npm ci`
+      # on the npm that ships with node_version ("Missing: typescript@x from lock file").
+      - name: Use the npm the repo pins
+        run: |
+          want=$(node -p "const m=(require('./package.json').packageManager||'').match(/^npm@([0-9][^+]*)/); m?m[1]:''" 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$(npm --version)" != "$want" ]; then
+            echo "npm $(npm --version) -> $want (packageManager)"
+            npm install -g "npm@$want"
+          fi
       - run: npm ci
       - name: Check the story tree
         if: inputs.check_command != ''

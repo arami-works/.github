@@ -14,37 +14,11 @@ The workflow SHALL run one job per platform listed in the comma-separated `platf
 - **THEN** checks `e2e / android` and `e2e / ios` run and `web` is skipped
 
 ### Requirement: Workflow-owned device
-Each job SHALL boot its device (Android emulator, iOS simulator, headless Chrome) and expose it to the caller's commands as `E2E_DEVICE` with `E2E_PLATFORM`; the iOS simulator it creates SHALL be deleted afterwards.
+The `android` and `ios` jobs SHALL claim a real phone (see "Native e2e runs only on a real phone"), and the `web` job SHALL start headless Chrome. Each SHALL expose the device to the caller's commands as `E2E_DEVICE` with `E2E_PLATFORM`.
 
 #### Scenario: Default test command
 - **WHEN** `test-command` is empty
-- **THEN** the job runs `maestro test <flows-path>` against `E2E_DEVICE` with a JUnit report at `<artifact-path>/report.xml`
-
-### Requirement: Android prefers a real phone
-On the Studio, the Android job SHALL run on a real phone attached over adb and boot the emulator only when no usable phone is attached or `android-prefer-real-device` is `false` (INF-2421). A phone another job holds SHALL be waited for, not skipped (INF-2439 D2).
-
-#### Scenario: A free phone is attached
-- **WHEN** one phone is attached, authorized and booted, and no other job holds its lock
-- **THEN** `E2E_DEVICE` is its serial, no emulator boots, and the app is uninstalled before the install and again at the end
-
-#### Scenario: The phone is busy
-- **WHEN** the only usable phone is locked by another job
-- **THEN** the job logs the holder, waits, and runs on the phone once the lock is free
-
-#### Scenario: The phone is busy or absent
-- **WHEN** no attached phone is authorized and online
-- **THEN** the job logs `No usable real phone` and boots the emulator as before
-
-#### Scenario: Lock release
-- **WHEN** the job fails or is cancelled
-- **THEN** the phone's lock is released; a lock older than `timeout-minutes` plus 15 minutes is stale and cleared
-
-### Requirement: iOS suite retry on a fresh simulator
-When the iOS suite fails, the job SHALL delete its simulator, boot a new one of the same device type and runtime, reinstall the app in installed-app mode, and run the suite once more; the job fails only if that second run fails (INF-2213: the iOS 26.4 simulator sometimes kills the app and the XCTest driver at launch).
-
-#### Scenario: First attempt fails, retry passes
-- **WHEN** the first iOS suite run exits non-zero and the second passes
-- **THEN** the job succeeds with a `retrying once on a fresh simulator` warning, the first run's output sits under `<artifact-path>/attempt-1/`, and `E2E_DEVICE` names the new simulator, which the last step deletes
+- **THEN** the job runs the suite against `E2E_DEVICE` with a JUnit report at `<artifact-path>/report.xml`
 
 ### Requirement: Pinned tooling
 The workflow SHALL install Maestro at `maestro-version` (default `2.12.1`) rather than the latest release.
@@ -82,11 +56,11 @@ On macOS, the `android` and `ios` jobs SHALL acquire a Studio slot through `.git
 - **THEN** the slot is still released
 
 ### Requirement: Installed-app mode
-When `app-artifact` is set, the job SHALL install the same-run build from artifact `<app-artifact>-<platform>` instead of running `setup-command` and `build-command`, and SHALL export the installed app id as `MAESTRO_APP_ID`.
+When `app-artifact` is set, the job SHALL install the same-run build from artifact `<app-artifact>-<platform>` (Android: one `.apk`; iOS: the IPA in `<app-artifact>-ios-device`) instead of running `setup-command` and `build-command`, and SHALL export the installed app id as `MAESTRO_APP_ID`.
 
 #### Scenario: Android test build
 - **WHEN** `app-artifact: e2e-app` and artifact `e2e-app-android` holds one `.apk`
-- **THEN** the apk is installed on the booted emulator and flows can use `appId: ${MAESTRO_APP_ID}`
+- **THEN** the apk is installed on the attached phone and flows can use `appId: ${MAESTRO_APP_ID}`
 
 ### Requirement: Per-platform test accounts
 When the `E2E_TEST_ACCOUNTS` secret is set, the job SHALL export the platform's entry as masked `E2E_EMAIL`/`E2E_PASSWORD` and `MAESTRO_E2E_EMAIL`/`MAESTRO_E2E_PASSWORD`, and fail when the platform has no entry.
@@ -120,21 +94,78 @@ When the secret `MIXPANEL_E2E_SERVICE_ACCOUNT` (JSON `username`, `secret`) and t
 - **WHEN** a caller omits the runner inputs
 - **THEN** the native jobs target the Studio e2e runners and web runs on `ubuntu-latest`
 
-### Requirement: iOS prefers a real iPhone
-In installed-app mode on the Studio, the iOS job SHALL run on a connected iPhone with Developer Mode on whose UDID is in the provisioning profile of artifact `<app-artifact>-ios-device`, installing that IPA and running the suite with pinned maestro-runner (`maestro-runner-version`, default `1.1.31`) and `apple-team-id`. It SHALL boot a simulator only when no such iPhone is connected, the artifact is missing, or `ios-prefer-real-device` is `false`. A busy iPhone SHALL be waited for.
+### Requirement: Native e2e runs only on a real phone
+The `android` and `ios` jobs SHALL run the suite on a phone attached to the runner (Android over adb, iPhone through `devicectl`) and SHALL NOT boot a simulator or an emulator on any runner. `android-prefer-real-device` and `ios-prefer-real-device` SHALL be accepted and ignored with a warning (INF-2540 D3).
 
-#### Scenario: Eligible iPhone
-- **WHEN** the iPhone is connected and listed in the IPA's profile, and no other job holds it
-- **THEN** no simulator boots, `E2E_DEVICE` is the UDID, `E2E_REAL_DEVICE` is `1`, and the suite writes `<artifact-path>/report.xml`
+#### Scenario: Phone attached
+- **WHEN** an authorized, booted phone is attached and no other job holds its lock
+- **THEN** `E2E_DEVICE` is its serial or UDID, `E2E_REAL_DEVICE` is `1`, and no simulator or emulator starts
+
+#### Scenario: Old caller input
+- **WHEN** a caller passes `ios-prefer-real-device: false`
+- **THEN** the job warns that the input is ignored and runs on the iPhone
+
+#### Scenario: Linux runner
+- **WHEN** a caller passes a Linux `android-runner` or `ios-runner`
+- **THEN** the job fails before taking a Studio slot, saying only a macOS runner with a phone is supported
+
+#### Scenario: iOS without app-artifact
+- **WHEN** the `ios` job runs with an empty `app-artifact`
+- **THEN** it fails at once: native iOS e2e needs the device IPA from `<app-artifact>-ios-device`, and there is no simulator to build for
+
+### Requirement: No usable phone fails at once
+When the only phone is held by another job, the job SHALL wait for its lock as before. When no phone is usable for any other reason, the job SHALL fail at once with an error naming the reason: none attached, not authorized, offline, locked, Developer Mode off, or UDID not in the provisioning profile of `<app-artifact>-ios-device` (INF-2540 D4).
+
+#### Scenario: iPhone unplugged
+- **WHEN** the `ios` job starts and `devicectl` lists no connected iPhone
+- **THEN** the job fails with `No usable iPhone: none connected` and no suite runs
 
 #### Scenario: iPhone not in the profile
 - **WHEN** the connected iPhone's UDID is not in the IPA's profile
-- **THEN** the job logs why and runs on a simulator as before
+- **THEN** the job fails naming the UDID and the profile
 
 #### Scenario: No device build
 - **WHEN** the run has no `<app-artifact>-ios-device` artifact
-- **THEN** the job runs on a simulator as before
+- **THEN** the job fails with `no device IPA in <app-artifact>-ios-device`
 
-#### Scenario: Retry on the phone
-- **WHEN** the first suite run on the iPhone fails
-- **THEN** it runs once more on the same iPhone, keeping the first output under `<artifact-path>/attempt-1/`
+### Requirement: Retry only after infra errors
+After a failed suite run, the job SHALL run the suite once more on the same phone only when its output shows an infra error and no assertion failure, keeping the first output under `<artifact-path>/attempt-1/`. Any assertion failure SHALL fail the job without a retry (INF-2540 D5).
+
+#### Scenario: Failure kinds
+- **WHEN** the output shows a driver start, app install, device disconnect, adb or maestro-runner error
+- **THEN** it is infra; `Element not found`, `Assertion is false` and an `extendedWaitUntil` timeout are assertions, and an output with both is an assertion
+
+#### Scenario: Element not found
+- **WHEN** the suite fails with `Element not found: id="settings-sign-out"`
+- **THEN** the job fails after one run, with an error saying it was not retried because an assertion failed
+
+#### Scenario: Driver did not start
+- **WHEN** the suite fails because the XCTest driver did not start
+- **THEN** the suite runs once more on the same iPhone
+
+#### Scenario: One retry per job
+- **WHEN** the smoke stage was retried after an infra error and the next stage hits another
+- **THEN** the job fails without a second retry
+
+#### Scenario: Unrecognised failure
+- **WHEN** a failed run's output shows neither an infra error nor an assertion
+- **THEN** the job fails without a retry
+
+### Requirement: Smoke flows first
+With an empty `test-command` and empty `include-tags`, the android and ios jobs SHALL run the flows tagged `smoke` first and, only if they pass, the remaining flows with `--exclude-tags smoke`. When no flow is tagged `smoke`, it SHALL run the whole suite in one stage with a warning. A non-empty `include-tags` SHALL run only those tags, in one stage (INF-2540 D6).
+
+#### Scenario: Sign-in broken
+- **WHEN** the `smoke` flow `sign-in.yaml` fails
+- **THEN** the job fails without running the other flows
+
+#### Scenario: No smoke tags
+- **WHEN** no flow under `flows-path` carries the `smoke` tag
+- **THEN** the job warns `no smoke flows` and runs the whole suite once
+
+#### Scenario: Smoke passes
+- **WHEN** the `smoke` flows pass and other flows exist
+- **THEN** the job runs the other flows with `--exclude-tags smoke`; the smoke report is under `<artifact-path>/smoke/` and the rest's at `<artifact-path>/report.xml`
+
+#### Scenario: Production smoke run
+- **WHEN** `include-tags` is `smoke`
+- **THEN** only the `smoke` flows run, in one stage

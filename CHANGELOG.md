@@ -1,5 +1,15 @@
 # .github
 
+## 2.22.0
+
+### Minor Changes
+
+- [#378](https://github.com/arami-works/.github/pull/378) [`4d1d456`](https://github.com/arami-works/.github/commit/4d1d456eb7a4de76eb84f75fd2550dcc42b42250) Thanks [@cheunjm](https://github.com/cheunjm)! - Native e2e runs smoke flows first and retries once only after an infra error; iOS e2e at CD always gets a device IPA (or fails naming the missing profile) and no simulator build (INF-2540).
+
+### Patch Changes
+
+- [#381](https://github.com/arami-works/.github/pull/381) [`2cace68`](https://github.com/arami-works/.github/commit/2cace68b1dfbcfd94884f3f5a0da5b4116113e14) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e-maestro takes a `ref` input: the commit its flows are checked out at (empty: the triggering commit), so `cd.yml` can test a release build with that release's flows.
+
 ## 2.21.0
 
 ### Minor Changes

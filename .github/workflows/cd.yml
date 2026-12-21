@@ -1509,9 +1509,7 @@ jobs:
           echo "Deployed $url"
           echo "- **storybook:** $url" >> "$GITHUB_STEP_SUMMARY"
 
-  # A `uses:` job cannot set `environment:`; e2e-maestro runs its device jobs in it. `ref` checks
-  # the flows out at the commit that was built (the release tag on master), not the dispatch
-  # commit, so a newer main's flows never test an older build (INF-2552).
+  # A `uses:` job cannot set `environment:`; e2e-maestro runs its device jobs in it.
   # One job per target, all named `e2e` (so the checks stay `e2e / android` and so on); each
   # waits only on its own build or deploy (INF-2444).
   e2e_android:
@@ -1526,7 +1524,6 @@ jobs:
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}
-      ref: ${{ needs.plan.outputs.sha }}
       install-command: ${{ inputs.install_command }}
       node-version: ${{ inputs.node_version }}
 
@@ -1542,7 +1539,6 @@ jobs:
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}
-      ref: ${{ needs.plan.outputs.sha }}
       install-command: ${{ inputs.install_command }}
       node-version: ${{ inputs.node_version }}
 
@@ -1559,6 +1555,5 @@ jobs:
       flows-path: ${{ inputs.e2e_flows }}
       include-tags: ${{ needs.plan.outputs.environment == 'master' && 'smoke' || '' }}
       environment: ${{ needs.plan.outputs.environment }}
-      ref: ${{ needs.plan.outputs.sha }}
       install-command: ${{ inputs.install_command }}
       node-version: ${{ inputs.node_version }}

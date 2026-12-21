@@ -1,5 +1,11 @@
 # .github
 
+## 2.25.0
+
+### Minor Changes
+
+- [#396](https://github.com/arami-works/.github/pull/396) [`d58d9ed`](https://github.com/arami-works/.github/commit/d58d9ed5c6ebf00710a3c2b02ccd8285392ff811) Thanks [@cheunjm](https://github.com/cheunjm)! - Add the `ota-rollback.yml` Rollback button: republish the previous OTA of the same runtime, or roll back to the embedded bundle (INF-2560).
+
 ## 2.24.0
 
 ### Minor Changes

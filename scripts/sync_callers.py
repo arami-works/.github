@@ -4,7 +4,7 @@
     python3 scripts/sync_callers.py --callers fixtures/callers --repo ../starlog
 
 Each file in FILES is copied from <callers> to .github/workflows/ in <repo>, byte for byte,
-so every app runs the same PR checks. A file that already matches is left alone. Prints
+so every app runs the same PR checks and has the same Rollback button (INF-2560). A file that already matches is left alone. Prints
 each changed path, one per line; prints nothing when the repo is in sync. Never deletes,
 and never touches another workflow (develop.yml, main.yml, production.yml).
 """
@@ -15,7 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
-FILES = ("pr.yml", "e2e-check.yml", "title.yml")
+FILES = ("pr.yml", "e2e-check.yml", "title.yml", "ota-rollback.yml")
 
 
 def sync(callers: Path, repo: Path) -> list[str]:

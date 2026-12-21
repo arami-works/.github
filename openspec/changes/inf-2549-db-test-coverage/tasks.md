@@ -1,10 +1,10 @@
 ## 1. Gap files in the apps (merge before the gate)
 
-- [ ] 1.1 arami: `supabase/tests/uncovered.json` listing every current table and function
-- [ ] 1.2 aramiclaw: `conversations`, `messages`, `set_conversation_session_key` with reasons
-- [ ] 1.3 giveandtake: confirm `set_updated_at` is covered through its table, else list it
-- [ ] 1.4 starlog: the five tables and non-trigger functions found untested
-- [ ] 1.5 expo-app-template: `{"tables": {}, "functions": {}}`
+- [x] 1.1 arami: no file needed (its migration creates nothing in `public`)
+- [ ] 1.2 aramiclaw: `conversations`, `messages`, `set_conversation_session_key` (aramiclaw#239)
+- [x] 1.3 giveandtake: no file needed (every object tested; `set_updated_at` through its table)
+- [ ] 1.4 starlog: 5 tables and 5 functions (starlog#395)
+- [x] 1.5 expo-app-template: no file needed (no migrations; a missing file means no exemptions)
 
 Each list is generated from the catalog by running the new script locally, not by hand.
 

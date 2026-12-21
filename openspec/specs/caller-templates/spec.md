@@ -50,11 +50,23 @@ Every app SHALL define the `package.json` scripts `lint`, `typecheck` (TypeScrip
 - **THEN** `title / check` runs again and passes
 
 ### Requirement: Expo dependencies match the SDK
-On a pull request that changes `package.json` or `package-lock.json` of an app depending on `expo`, `ci / gate` SHALL run `expo install --check` and fail when any dependency is off the version the SDK expects.
+On a pull request that changes the dependency maps of `package.json` or the locked packages of `package-lock.json` of an app depending on `expo`, `ci / gate` SHALL run `expo install --check` and fail when any dependency is off the major or minor version the SDK expects; a package off only by a patch SHALL be a warning (INF-2571).
 
 #### Scenario: Upstream patch release
 - **WHEN** Expo publishes a patch and a PR changes no dependency file
 - **THEN** `ci / gate` does not run `expo install --check`
+
+#### Scenario: Version PR
+- **WHEN** a PR changes only the `version` fields of `package.json` and `package-lock.json`
+- **THEN** the `expo-deps` slot passes without running `expo install --check`
+
+#### Scenario: Patch drift
+- **WHEN** a PR adds a dependency and `expo@57.0.33` is installed where Expo expects `~57.0.34`
+- **THEN** `ci / gate` passes with a warning naming `expo`
+
+#### Scenario: Minor drift
+- **WHEN** a PR leaves `react-native-reanimated@4.1.0` where Expo expects `~4.2.1`
+- **THEN** `ci / gate` fails naming the package
 
 ### Requirement: Row level security on every table
 `db / supabase` SHALL fail when any table in the `public` schema has row level security off, naming each table.

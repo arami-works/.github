@@ -1,8 +1,9 @@
 // figma-layering.json snapshot (D213, D215). Run with use_figma (read-only) in the package's Figma file and save the
 // returned JSON as figma-layering.json next to package.json. For every Organisms/* and Templates/* set it records what
 // sits inside its variants (summed over variants), without entering instances: instance counts by component (set) name, raw node counts by type,
-// and frames that are not bare layout frames. Slots are layout: their contents are scanned, including the content the organism puts into the
-// slots of an instance it holds (an instance's own internals are skipped). figma-layering.test.ts applies the rule to these facts.
+// and frames that are not bare layout frames (in templates, a side border and the screen background still count as
+// bare, D227). Slots are layout: their contents are scanned, including the content the organism puts into the slots of
+// an instance it holds (an instance's own internals are skipped). figma-layering.test.ts applies the rule to these facts.
 const VISIBLE = (paints) => Array.isArray(paints) && paints.some((p) => p.visible !== false);
 function bare(frame) {
   return (
@@ -11,6 +12,40 @@ function bare(frame) {
     !VISIBLE(frame.strokes) &&
     frame.cornerRadius === 0 &&
     !(frame.effects || []).some((e) => e.visible !== false)
+  );
+}
+// A template frame may also draw what D69 lets template code draw (D227): the screen background fill and a 1px border
+// on one side or two opposite sides (a split pane, a centered column).
+async function screenFill(frame) {
+  const fills = (frame.fills || []).filter((p) => p.visible !== false);
+  for (const p of fills) {
+    const id = p.boundVariables && p.boundVariables.color && p.boundVariables.color.id;
+    const v = id ? await figma.variables.getVariableByIdAsync(id) : null;
+    if (!v || v.name.split("/").pop() !== "background") return false;
+  }
+  return true;
+}
+function sideBorder(frame) {
+  if (!VISIBLE(frame.strokes)) return true;
+  const w = {
+    top: frame.strokeTopWeight ?? frame.strokeWeight,
+    right: frame.strokeRightWeight ?? frame.strokeWeight,
+    bottom: frame.strokeBottomWeight ?? frame.strokeWeight,
+    left: frame.strokeLeftWeight ?? frame.strokeWeight,
+  };
+  const sides = Object.keys(w).filter((k) => w[k] > 0);
+  if (sides.some((k) => w[k] > 1)) return false;
+  const horizontal = sides.every((k) => k === "left" || k === "right");
+  const vertical = sides.every((k) => k === "top" || k === "bottom");
+  return sides.length > 0 && (horizontal || vertical);
+}
+async function templateBare(frame) {
+  return (
+    frame.layoutMode !== "NONE" &&
+    frame.cornerRadius === 0 &&
+    !(frame.effects || []).some((e) => e.visible !== false) &&
+    sideBorder(frame) &&
+    (await screenFill(frame))
   );
 }
 // Slot content of an instance belongs to the organism, not to the instance's component: collect the SLOTs of the
@@ -25,7 +60,7 @@ function instanceSlots(instance) {
   }
   return slots;
 }
-async function scan(root) {
+async function scan(root, isTemplate) {
   const instances = {};
   const raw = {};
   let styledFrames = 0;
@@ -42,7 +77,7 @@ async function scan(root) {
     } else if (node.type === "SLOT") {
       stack.push(...node.children);
     } else if (node.type === "FRAME") {
-      if (!bare(node)) styledFrames++;
+      if (!(bare(node) || (isTemplate && (await templateBare(node))))) styledFrames++;
       stack.push(...node.children);
     } else {
       raw[node.type] = (raw[node.type] || 0) + 1;
@@ -62,7 +97,7 @@ for (const page of figma.root.children) {
     const variants = node.type === "COMPONENT_SET" ? node.children.filter((c) => c.type === "COMPONENT") : [node];
     const total = { instances: {}, raw: {}, styledFrames: 0 };
     for (const v of variants) {
-      const r = await scan(v);
+      const r = await scan(v, node.name.startsWith("Templates/"));
       for (const k of ["instances", "raw"])
         for (const [n, c] of Object.entries(r[k])) total[k][n] = (total[k][n] || 0) + c;
       total.styledFrames += r.styledFrames;

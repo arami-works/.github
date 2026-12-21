@@ -21,6 +21,7 @@ class SyncTest(unittest.TestCase):
         self.callers.mkdir()
         (self.callers / "pr.yml").write_text("name: PR\n")
         (self.callers / "e2e-check.yml").write_text("name: E2E check\n")
+        (self.callers / "title.yml").write_text("name: Title\n")
         (self.callers / "develop.yml").write_text("name: Develop\n")
         self.repo = base / "repo"
         (self.repo / ".github" / "workflows").mkdir(parents=True)
@@ -35,7 +36,12 @@ class SyncTest(unittest.TestCase):
         self.wf("pr.yml").write_text("name: PR\n    with:\n      types_path: x\n")
         changed = sync_callers.sync(self.callers, self.repo)
         self.assertEqual(
-            changed, [".github/workflows/pr.yml", ".github/workflows/e2e-check.yml"]
+            changed,
+            [
+                ".github/workflows/pr.yml",
+                ".github/workflows/e2e-check.yml",
+                ".github/workflows/title.yml",
+            ],
         )
         self.assertEqual(self.wf("pr.yml").read_text(), "name: PR\n")
         self.assertEqual(self.wf("e2e-check.yml").read_text(), "name: E2E check\n")
@@ -84,7 +90,11 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(
             r.stdout.split(),
-            [".github/workflows/pr.yml", ".github/workflows/e2e-check.yml"],
+            [
+                ".github/workflows/pr.yml",
+                ".github/workflows/e2e-check.yml",
+                ".github/workflows/title.yml",
+            ],
         )
 
 

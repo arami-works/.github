@@ -1,7 +1,8 @@
 name: DB
 
 # The app's Supabase database on a fresh local instance (INF-2415): applies every migration,
-# lints the schema, runs the pgTAP tests in supabase/tests (RLS is the main privacy control),
+# lints the schema, fails on any public table with row level security off (INF-2553), runs
+# the pgTAP tests in supabase/tests (RLS is the main privacy control),
 # checks every public table and function has a test (INF-2549) and checks the generated types
 # are current. An app whose package.json has a `test:db` script gets it run after the pgTAP
 # tests, against the same instance with Realtime on (INF-2534).
@@ -89,6 +90,23 @@ jobs:
       - name: Lint the schema
         if: inputs.lint
         run: supabase db lint --level warning --fail-on warning
+      # INF-2553: a public table with RLS off is readable and writable through the anon key,
+      # whatever its policies say. Every public table must enable it; there is no exemption.
+      - name: Row level security
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          db_url=$(supabase status -o env --override-name db.url=DB_URL | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+          off=$(psql "$db_url" -X -At -v ON_ERROR_STOP=1 -c "
+            select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relispartition
+              and not c.relrowsecurity order by 1")
+          if [ -n "$off" ]; then
+            for t in $off; do
+              echo "::error title=Row level security::public.$t has RLS off: add 'alter table public.$t enable row level security' in a migration"
+            done
+            exit 1
+          fi
+          echo "Every public table has row level security on"
       - name: Run pgTAP tests
         run: |
           if [ -z "$(find supabase/tests -name '*.sql' 2>/dev/null)" ]; then

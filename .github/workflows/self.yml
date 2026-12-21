@@ -42,6 +42,19 @@ jobs:
       working_directory: fixtures/db
       scripts_ref: ${{ github.event.pull_request.head.sha }}
 
+  # pr-title.yml (INF-2553): a Conventional Commit title passes, a plain one is rejected
+  # (expect_failure inverts it, so both jobs are green).
+  title-good:
+    uses: ./.github/workflows/pr-title.yml
+    with:
+      title: "fix(auth)!: [INF-1] keep the session on refresh"
+
+  title-bad:
+    uses: ./.github/workflows/pr-title.yml
+    with:
+      title: "Update stuff"
+      expect_failure: true
+
   python:
     uses: ./.github/workflows/ci.yml
     with:

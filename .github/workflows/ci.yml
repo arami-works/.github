@@ -391,7 +391,7 @@ jobs:
           esac
           tmp="$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")"
           tarball="$tmp/gitleaks_${GITLEAKS_VERSION}_${asset}.tar.gz"
-          curl -fsSL --retry 2 -o "$tarball" \
+          curl -fsSL -o "$tarball" \
             "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_${asset}.tar.gz"
           echo "$sum  $tarball" | shasum -a 256 -c --quiet
           tar -xzf "$tarball" -C "$tmp" gitleaks

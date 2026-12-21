@@ -714,7 +714,7 @@ jobs:
       # are skipped here too.
       - name: Redact test account
         id: redact
-        if: failure()
+        if: always()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
@@ -750,6 +750,75 @@ jobs:
                       changed += 1
           print(f"Redacted the test account in {changed} file(s).")
           PY
+
+      # INF-2558: each flow's result and time in the job summary, read from every JUnit
+      # report the run wrote (smoke stage, the rest, a retried first attempt), on every run.
+      - name: Flow results
+        if: always()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import os, sys
+          import xml.etree.ElementTree as ET
+          root = sys.argv[1]
+          rows, counts = [], {"passed": 0, "failed": 0, "skipped": 0}
+          found = []
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if not d.endswith(".app") and d != "Build"]
+              if "report.xml" in filenames:
+                  found.append(dirpath)
+          # Run order: the smoke stage first, then the rest of the suite.
+          def order(d):
+              return (os.path.relpath(d, root).split(os.sep)[0] in (".", "attempt-1"), d)
+          for dirpath in sorted(found, key=order):
+              rel = os.path.relpath(dirpath, root)
+              retried = "attempt-1" in rel.split(os.sep)
+              stage = rel.replace(os.sep + "attempt-1", "").replace("attempt-1", ".")
+              stage = "suite" if stage in (".", "") else stage
+              if retried:
+                  stage += " (first attempt, retried)"
+              try:
+                  cases = ET.parse(os.path.join(dirpath, "report.xml")).getroot().iter("testcase")
+              except ET.ParseError as e:
+                  rows.append((stage, "report.xml", "unreadable", str(e)[:60]))
+                  continue
+              for case in cases:
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      result = "failed"
+                  elif case.find("skipped") is not None:
+                      result = "skipped"
+                  else:
+                      result = "passed"
+                  if not retried:
+                      counts[result] += 1
+                  try:
+                      secs = f"{float(case.get('time') or 0):.0f}s"
+                  except ValueError:
+                      secs = ""
+                  name = case.get("name") or case.get("id") or "?"
+                  rows.append((stage, name.replace("|", "/"), result, secs))
+          out = ["### e2e flows (android)", ""]
+          if not rows:
+              out.append("No JUnit report: the suite did not get to run a flow.")
+          else:
+              out.append(f"{counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped.")
+              out += ["", "| Stage | Flow | Result | Time |", "| --- | --- | --- | --- |"]
+              out += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+          text = "\n".join(out) + "\n"
+          print(text)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(text)
+          PY
+
+      # The redacted JUnit reports on every run, so flows can be compared across runs.
+      - name: Upload reports
+        if: always() && steps.redact.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-android-reports
+          path: ${{ inputs.artifact-path }}/**/report.xml
+          if-no-files-found: ignore
 
       - name: Upload artifacts
         # Never upload what the redaction could not scrub.
@@ -1289,7 +1358,7 @@ jobs:
       # are skipped here too.
       - name: Redact test account
         id: redact
-        if: failure()
+        if: always()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
@@ -1325,6 +1394,75 @@ jobs:
                       changed += 1
           print(f"Redacted the test account in {changed} file(s).")
           PY
+
+      # INF-2558: each flow's result and time in the job summary, read from every JUnit
+      # report the run wrote (smoke stage, the rest, a retried first attempt), on every run.
+      - name: Flow results
+        if: always()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import os, sys
+          import xml.etree.ElementTree as ET
+          root = sys.argv[1]
+          rows, counts = [], {"passed": 0, "failed": 0, "skipped": 0}
+          found = []
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if not d.endswith(".app") and d != "Build"]
+              if "report.xml" in filenames:
+                  found.append(dirpath)
+          # Run order: the smoke stage first, then the rest of the suite.
+          def order(d):
+              return (os.path.relpath(d, root).split(os.sep)[0] in (".", "attempt-1"), d)
+          for dirpath in sorted(found, key=order):
+              rel = os.path.relpath(dirpath, root)
+              retried = "attempt-1" in rel.split(os.sep)
+              stage = rel.replace(os.sep + "attempt-1", "").replace("attempt-1", ".")
+              stage = "suite" if stage in (".", "") else stage
+              if retried:
+                  stage += " (first attempt, retried)"
+              try:
+                  cases = ET.parse(os.path.join(dirpath, "report.xml")).getroot().iter("testcase")
+              except ET.ParseError as e:
+                  rows.append((stage, "report.xml", "unreadable", str(e)[:60]))
+                  continue
+              for case in cases:
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      result = "failed"
+                  elif case.find("skipped") is not None:
+                      result = "skipped"
+                  else:
+                      result = "passed"
+                  if not retried:
+                      counts[result] += 1
+                  try:
+                      secs = f"{float(case.get('time') or 0):.0f}s"
+                  except ValueError:
+                      secs = ""
+                  name = case.get("name") or case.get("id") or "?"
+                  rows.append((stage, name.replace("|", "/"), result, secs))
+          out = ["### e2e flows (ios)", ""]
+          if not rows:
+              out.append("No JUnit report: the suite did not get to run a flow.")
+          else:
+              out.append(f"{counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped.")
+              out += ["", "| Stage | Flow | Result | Time |", "| --- | --- | --- | --- |"]
+              out += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+          text = "\n".join(out) + "\n"
+          print(text)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(text)
+          PY
+
+      # The redacted JUnit reports on every run, so flows can be compared across runs.
+      - name: Upload reports
+        if: always() && steps.redact.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-ios-reports
+          path: ${{ inputs.artifact-path }}/**/report.xml
+          if-no-files-found: ignore
 
       - name: Upload artifacts
         # Never upload what the redaction could not scrub.
@@ -1543,7 +1681,7 @@ jobs:
       # the artifacts leave the runner. Traces are zips, so they are dropped instead.
       - name: Redact test account
         id: redact
-        if: failure()
+        if: always()
         run: |
           python3 - "$E2E_ARTIFACTS" <<'PY'
           import html, json, os, stat, sys, urllib.parse
@@ -1582,6 +1720,75 @@ jobs:
                       changed += 1
           print(f"Redacted the test account in {changed} file(s).")
           PY
+
+      # INF-2558: each flow's result and time in the job summary, read from every JUnit
+      # report the run wrote (smoke stage, the rest, a retried first attempt), on every run.
+      - name: Flow results
+        if: always()
+        run: |
+          python3 - "$E2E_ARTIFACTS" <<'PY'
+          import os, sys
+          import xml.etree.ElementTree as ET
+          root = sys.argv[1]
+          rows, counts = [], {"passed": 0, "failed": 0, "skipped": 0}
+          found = []
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if not d.endswith(".app") and d != "Build"]
+              if "report.xml" in filenames:
+                  found.append(dirpath)
+          # Run order: the smoke stage first, then the rest of the suite.
+          def order(d):
+              return (os.path.relpath(d, root).split(os.sep)[0] in (".", "attempt-1"), d)
+          for dirpath in sorted(found, key=order):
+              rel = os.path.relpath(dirpath, root)
+              retried = "attempt-1" in rel.split(os.sep)
+              stage = rel.replace(os.sep + "attempt-1", "").replace("attempt-1", ".")
+              stage = "suite" if stage in (".", "") else stage
+              if retried:
+                  stage += " (first attempt, retried)"
+              try:
+                  cases = ET.parse(os.path.join(dirpath, "report.xml")).getroot().iter("testcase")
+              except ET.ParseError as e:
+                  rows.append((stage, "report.xml", "unreadable", str(e)[:60]))
+                  continue
+              for case in cases:
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      result = "failed"
+                  elif case.find("skipped") is not None:
+                      result = "skipped"
+                  else:
+                      result = "passed"
+                  if not retried:
+                      counts[result] += 1
+                  try:
+                      secs = f"{float(case.get('time') or 0):.0f}s"
+                  except ValueError:
+                      secs = ""
+                  name = case.get("name") or case.get("id") or "?"
+                  rows.append((stage, name.replace("|", "/"), result, secs))
+          out = ["### e2e flows (web)", ""]
+          if not rows:
+              out.append("No JUnit report: the suite did not get to run a flow.")
+          else:
+              out.append(f"{counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped.")
+              out += ["", "| Stage | Flow | Result | Time |", "| --- | --- | --- | --- |"]
+              out += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+          text = "\n".join(out) + "\n"
+          print(text)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(text)
+          PY
+
+      # The redacted JUnit reports on every run, so flows can be compared across runs.
+      - name: Upload reports
+        if: always() && steps.redact.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-reports
+          path: ${{ inputs.artifact-path }}/**/report.xml
+          if-no-files-found: ignore
 
       - name: Upload artifacts
         # Never upload what the redaction could not scrub.

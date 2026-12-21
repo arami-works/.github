@@ -1,0 +1,99 @@
+name: OTA rollback
+
+# The "Rollback" button (INF-2560): undoes the newest over-the-air update on one channel.
+# Per platform it republishes the previous update of the same runtime version (major.minor),
+# or, when there is none, rolls that runtime back to the bundle built into the binary (D1, D3).
+# It stops, publishing nothing, when the newest update already is a rollback, so a second
+# press never re-promotes the bad update; `group` names the update group to republish instead.
+# A stop on one platform publishes nothing on the other. `dry_run` prints the plan only.
+# EAS runs from a stripped copy of the app's app.json (D4): no npm ci, no Doppler.
+# Logic: scripts/ota_rollback.py.
+#
+# GitHub Environment `environment` (develop or master) holds the secret EXPO_TOKEN; the EAS
+# channel has the same name. No `permissions:` here; callers grant contents: read.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "develop or master: the EAS channel to roll back and the GitHub Environment the job runs in"
+        type: string
+        required: true
+      platforms:
+        description: "android, ios or android,ios"
+        type: string
+        default: "android,ios"
+      group:
+        description: "Update group ID to republish instead of the previous update (empty: automatic)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Print what would be republished; publish nothing"
+        type: boolean
+        default: false
+      working_directory:
+        description: "The app's directory inside the checkout (holds app.json)"
+        type: string
+        default: "."
+      eas_cli_version:
+        description: "eas-cli version"
+        type: string
+        default: "27.11.0"
+      runner:
+        description: "Runner label (runs-on)"
+        type: string
+        default: "ubuntu-latest"
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/ota_rollback.py from. The self-test passes the PR head"
+        type: string
+        default: "v2"
+    secrets:
+      EXPO_TOKEN:
+        required: false
+
+concurrency:
+  group: ota-rollback-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: rollback
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the script
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/arami-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "OTA_ROLLBACK=$dir/scripts/ota_rollback.py" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Roll back
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          PLATFORMS: ${{ inputs.platforms }}
+          GROUP: ${{ inputs.group }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          APP_JSON: ${{ inputs.working_directory }}/app.json
+          EAS_CLI_VERSION: ${{ inputs.eas_cli_version }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not set in the $ENVIRONMENT environment"
+            exit 1
+          fi
+          args=(--environment "$ENVIRONMENT" --platforms "$PLATFORMS" --app-json "$APP_JSON"
+            --group "$GROUP" --eas "npx --yes eas-cli@$EAS_CLI_VERSION")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python3 "$OTA_ROLLBACK" "${args[@]}"

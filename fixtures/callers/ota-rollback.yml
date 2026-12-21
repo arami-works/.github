@@ -1,0 +1,41 @@
+# Rollback: the "Rollback" button (INF-2560). Identical in every app (no per-app values).
+# Undoes the newest over-the-air update on the chosen channel: each platform gets the previous
+# update of the same major.minor back, or the bundle built into the binary when there is none.
+# Press it with dry_run first to see what it would republish. A second press stops instead of
+# going further back; give `group` (an update group ID from `eas update:list`) to pick one.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Channel to roll back"
+        type: choice
+        options: [develop, master]
+        default: develop
+      platforms:
+        description: "Platforms to roll back"
+        type: choice
+        options: ["android,ios", android, ios]
+        default: "android,ios"
+      group:
+        description: "Update group ID to republish (empty: the previous update)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Only print what would be republished"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    uses: arami-works/.github/.github/workflows/ota-rollback.yml@v2
+    secrets: inherit
+    with:
+      environment: ${{ inputs.environment }}
+      platforms: ${{ inputs.platforms }}
+      group: ${{ inputs.group }}
+      dry_run: ${{ inputs.dry_run }}

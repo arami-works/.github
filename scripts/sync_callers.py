@@ -15,7 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
-FILES = ("pr.yml", "e2e-check.yml")
+FILES = ("pr.yml", "e2e-check.yml", "title.yml")
 
 
 def sync(callers: Path, repo: Path) -> list[str]:

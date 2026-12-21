@@ -188,6 +188,7 @@ jobs:
           FORMAT: ${{ inputs.format_command }}
           AUDIT: ${{ inputs.audit_command }}
           BUILD: ${{ inputs.build_command }}
+          WORKDIR: ${{ inputs.working_directory }}
         run: |
           python3 - <<'PY'
           import fnmatch, json, os, subprocess, sys
@@ -240,6 +241,24 @@ jobs:
                   cmd = effective(slot, e[slot.upper()])
                   if cmd:
                       slots.append({"slot": slot, "cmd": cmd, "install": install})
+
+          # INF-2553 D1: an Expo app's PR that changes its dependencies must leave them on the
+          # versions its SDK expects. Only then, since Expo's patch releases would otherwise turn
+          # every open PR red with no change of its own.
+          wd = os.path.normpath(e["WORKDIR"] or ".")
+          pkg_path = os.path.join(wd, "package.json")
+          if run and preset == "node" and e["EVENT"] == "pull_request" and os.path.exists(pkg_path):
+              with open(pkg_path) as f:
+                  pkg = json.load(f)
+              if "expo" in pkg.get("dependencies", {}):
+                  changed = subprocess.run(
+                      ["git", "diff", "--name-only", f"{e['BASE_SHA']}...HEAD", "--",
+                       os.path.join(wd, "package.json"), os.path.join(wd, "package-lock.json")],
+                      check=True, capture_output=True, text=True,
+                  ).stdout.split()
+                  if changed:
+                      slots.append({"slot": "expo-deps", "cmd": "npx --no-install expo install --check",
+                                    "install": install})
           print("slots:", [s["slot"] for s in slots])
           with open(e["GITHUB_OUTPUT"], "a") as out:
               out.write(f"slots={json.dumps(slots)}\n")

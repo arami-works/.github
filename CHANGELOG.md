@@ -1,5 +1,17 @@
 # .github
 
+## 2.26.0
+
+### Minor Changes
+
+- [#400](https://github.com/arami-works/.github/pull/400) [`10e8c6c`](https://github.com/arami-works/.github/commit/10e8c6c2c42e246d640b9cb4ab1a8548bdffbcd2) Thanks [@cheunjm](https://github.com/cheunjm)! - ci.yml scans the commits each PR adds with gitleaks (shared templates/gitleaks.toml; `.gitleaksignore` for single false positives) and fails ci / gate on a finding.
+
+### Patch Changes
+
+- [#398](https://github.com/arami-works/.github/pull/398) [`6c660e9`](https://github.com/arami-works/.github/commit/6c660e92381f642450443a9db618c2dd7f3bcc92) Thanks [@cheunjm](https://github.com/cheunjm)! - `callers-sync` adds the Rollback button (`ota-rollback.yml`) to every app (INF-2560).
+
+- [#401](https://github.com/arami-works/.github/pull/401) [`7dbf5af`](https://github.com/arami-works/.github/commit/7dbf5afc4600036fdaaf9d90de33e26b4e41e21a) Thanks [@cheunjm](https://github.com/cheunjm)! - `expo-deps` passes a PR whose dependencies are unchanged (Version PRs) and only warns on patch drift from the Expo SDK; major or minor drift still fails (INF-2571).
+
 ## 2.25.0
 
 ### Minor Changes

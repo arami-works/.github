@@ -1,5 +1,13 @@
 # .github
 
+## 2.22.1
+
+### Patch Changes
+
+- [#383](https://github.com/arami-works/.github/pull/383) [`0199853`](https://github.com/arami-works/.github/commit/0199853e38fa70afd5764c3f7d17715192629596) Thanks [@cheunjm](https://github.com/cheunjm)! - The story-figma-sync layering snippet also scans content an organism puts into the slots of an instance it holds, so raw text or styled frames moved into a slot are no longer hidden from the check.
+
+- [#382](https://github.com/arami-works/.github/pull/382) [`26b92a2`](https://github.com/arami-works/.github/commit/26b92a28951adb757bf0624fc926b104c8768a9d) Thanks [@cheunjm](https://github.com/cheunjm)! - e2e checks its flows out at the deployed commit (on Production the release tag's), not the commit the button ran on, so a newer `main`'s flows no longer test an older release build.
+
 ## 2.22.0
 
 ### Minor Changes

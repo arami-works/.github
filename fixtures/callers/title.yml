@@ -1,0 +1,23 @@
+# Title: the PR title is a Conventional Commit (INF-2553). Every app's
+# .github/workflows/title.yml is this file, byte for byte (callers-sync.yml).
+#
+#   title   `title / check`, a required check: keep the job id. It reruns when the title is
+#           edited, which pr.yml does not listen for.
+name: Title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    permissions:
+      contents: read
+    uses: arami-works/.github/.github/workflows/pr-title.yml@v2

@@ -1,0 +1,48 @@
+# PR title: the title is a Conventional Commit (INF-2553). PRs are squash-merged, so the title
+# becomes the commit on the default branch. Callers run it as job `title` in their own `Title`
+# workflow (fixtures/callers/title.yml), which also runs when the title is edited, so the check
+# is `title / check`. `dependabot/*` branches are exempt (their titles follow the repo's
+# dependabot config, not this check).
+name: PR title
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: "Title to check; empty checks the pull request's own. Self-test only."
+        required: false
+        type: string
+        default: ""
+      expect_failure:
+        description: "Self-test only: pass only when the title is rejected."
+        required: false
+        type: boolean
+        default: false
+      runner:
+        description: "runs-on label"
+        required: false
+        type: string
+        default: ubuntu-latest
+
+jobs:
+  check:
+    if: ${{ !startsWith(github.head_ref, 'dependabot/') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 2
+    steps:
+      - name: Conventional Commit title
+        env:
+          # Through env, never interpolated into the script: a title cannot inject shell.
+          TITLE: ${{ inputs.title != '' && inputs.title || github.event.pull_request.title }}
+          EXPECT_FAILURE: ${{ inputs.expect_failure }}
+        run: |
+          re='^(feat|fix|chore|docs|refactor|test|ci|perf|build|style|revert)(\([^()]+\))?!?: [^ ].*$'
+          ok=false
+          if [[ "$TITLE" =~ $re ]]; then ok=true; fi
+          if [ "$EXPECT_FAILURE" = "true" ]; then
+            if [ "$ok" = "false" ]; then echo "Rejected, as expected"; exit 0; fi
+            echo "::error::expect_failure is set but the title passed"; exit 1
+          fi
+          if [ "$ok" = "true" ]; then echo "Title is a Conventional Commit"; exit 0; fi
+          echo "::error title=PR title::Use 'type(scope): description' (feat, fix, chore, docs, refactor, test, ci, perf, build, style, revert), e.g. 'fix(auth): [INF-123] keep the session on refresh'. The squash merge uses this title as the commit."
+          exit 1

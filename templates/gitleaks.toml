@@ -1,0 +1,23 @@
+# Shared gitleaks config for ci.yml's secret scan. It extends gitleaks' default rules
+# and allowlists only values that are public by design in every org repo.
+# A repo silences a single finding with its fingerprint in `.gitleaksignore`.
+title = "arami-works"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Figma file keys identify a file; access needs a token"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''(?i)\b(fileKey|FIGMA_FILE_KEY)\b''']
+
+[[allowlists]]
+description = "Supabase CLI's local demo keys (iss supabase-demo), the same on every machine"
+targetRules = ["jwt"]
+regexes = ['''^eyJ[A-Za-z0-9_-]+\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIi''']
+
+[[allowlists]]
+description = "Firebase client config ships inside the app binary; access rules guard the project"
+targetRules = ["gcp-api-key", "generic-api-key"]
+paths = ['''(^|/)google-services\.json$''', '''(^|/)GoogleService-Info\.plist$''']

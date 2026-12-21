@@ -3,7 +3,7 @@ name: Checks
 # This repo's own PR CI. It dogfoods the shared CI: the `ci` job lints the workflows,
 # and the others run it against the fixtures in fixtures/ (one `gate` job each). `red`
 # proves the gate catches a failed slot (expect_failure inverts it, so `red / gate` is green). `docs-only` proves
-# a PR whose files are all ignored runs nothing and still passes.
+# a PR whose files are all ignored runs no slot (gitleaks still runs) and still passes.
 
 on:
   pull_request:
@@ -24,6 +24,8 @@ jobs:
       lint_command: >-
         go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 &&
         "$(go env GOPATH)/bin/actionlint" -color -shellcheck=""
+      # Gitleaks (INF-2570) scans this PR's own commits with the PR's templates/gitleaks.toml.
+      scripts_ref: ${{ github.event.pull_request.head.sha }}
 
   node:
     uses: ./.github/workflows/ci.yml
@@ -33,6 +35,7 @@ jobs:
       paths_ignore: ""
       # A checked-in json-summary, so the coverage table step runs (INF-2504).
       coverage_directory: coverage-fixture
+      gitleaks: false
 
   # db.yml on a one-table fixture: migrations, lint, pgTAP, schema coverage (INF-2549), and
   # `test:db` with the instance's keys and Realtime running (INF-2534).
@@ -61,6 +64,7 @@ jobs:
       preset: python
       working_directory: fixtures/python
       paths_ignore: ""
+      gitleaks: false
 
   shell:
     uses: ./.github/workflows/ci.yml
@@ -81,6 +85,7 @@ jobs:
       paths_ignore: ""
       test_command: "exit 1"
       expect_failure: true
+      gitleaks: false
 
   docs-only:
     uses: ./.github/workflows/ci.yml
@@ -88,6 +93,8 @@ jobs:
       preset: shell
       working_directory: fixtures/shell
       paths_ignore: "**"
+      # No slot runs, but gitleaks still does: a docs-only PR can leak a key too.
+      scripts_ref: ${{ github.event.pull_request.head.sha }}
 
   studio-lock:
     runs-on: ubuntu-latest

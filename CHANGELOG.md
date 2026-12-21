@@ -1,5 +1,19 @@
 # .github
 
+## 2.24.0
+
+### Minor Changes
+
+- [#392](https://github.com/arami-works/.github/pull/392) [`929d133`](https://github.com/arami-works/.github/commit/929d1339640d836ab94f2bb0e29b9ed3fc3fae80) Thanks [@cheunjm](https://github.com/cheunjm)! - New shared PR checks (INF-2553): `title / check` (Conventional Commit PR titles, synced caller `title.yml`), `expo install --check` in `ci / gate` on Expo PRs that change dependencies, and a row level security check in `db / supabase`.
+
+- [#393](https://github.com/arami-works/.github/pull/393) [`dd0ba45`](https://github.com/arami-works/.github/commit/dd0ba4586c1d7497fa982112bad0858f2fb75593) Thanks [@cheunjm](https://github.com/cheunjm)! - `e2e-maestro.yml` writes each flow's result and time to the job summary on every run and uploads the redacted JUnit reports as `e2e-<platform>-reports` (INF-2558).
+
+### Patch Changes
+
+- [#391](https://github.com/arami-works/.github/pull/391) [`043c190`](https://github.com/arami-works/.github/commit/043c190bffb65c3e469b40bc190c88f03bd6d706) Thanks [@cheunjm](https://github.com/cheunjm)! - The Figma layering snippet counts a template frame with only a 1px side border and the screen background as a bare layout frame (D227).
+
+- [#389](https://github.com/arami-works/.github/pull/389) [`c6b419d`](https://github.com/arami-works/.github/commit/c6b419d293e90378659f2bf87092d0c872d04988) Thanks [@cheunjm](https://github.com/cheunjm)! - story-figma-sync tells agents to publish the Figma library themselves through the browser after design-system work, clearing invalid assets first.
+
 ## 2.23.0
 
 ### Minor Changes

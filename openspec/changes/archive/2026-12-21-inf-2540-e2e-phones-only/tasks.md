@@ -21,6 +21,6 @@
 
 ## 4. Rollout
 
-- [ ] 4.1 Release `v2`
-- [ ] 4.2 Apps: tag sign-in, tabs and sign-out flows `smoke` (every app already has an iPhone-installable profile)
-- [ ] 4.3 Archive this change
+- [x] 4.1 Release `v2` (v2.22.0)
+- [x] 4.2 Apps: tag sign-in, tabs and sign-out flows `smoke` (every app already has an iPhone-installable profile); arami, aramiclaw, giveandtake and starlog already tag their sign-in and core flows `smoke`
+- [x] 4.3 Archive this change

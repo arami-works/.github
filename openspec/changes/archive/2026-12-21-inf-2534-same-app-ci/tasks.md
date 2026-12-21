@@ -14,7 +14,7 @@
 - [x] 3.3 aramiclaw (#233; ruleset drops `bridge`, .github #370): `typecheck` (with openspec), `*.states.tsx` + generated stories, `database.types.ts`, `bridge` job → `test:db`, Storybook build/parity into the contract scripts, drop `bridge` from `extra_checks`
 - [x] 3.4 arami (#48): `openspec/` init, `typecheck` (with openspec), `*.states.tsx` + generated stories, `database.types.ts`, bump expo-config
 
-- [ ] 3.5 expo-app-template: the same contract, so every new app starts on it (added mid-plan)
+- [x] 3.5 expo-app-template: the same contract, so every new app starts on it (added mid-plan): expo-app-template#28 (empty taxonomy and figma.json, no Figma frame needed)
 
 ## 4. Shared defaults (this repo)
 
@@ -26,9 +26,9 @@
 - [x] 4.3a `db.yml` `types_path` default `src/shared/api/supabase/database.types.ts`; `fixtures/db` commits its types
 - [x] 4.4 `fixtures/callers/pr.yml` with no per-app inputs (test in `test_sync_callers.py`); self-test `db` covers the `types_path` default
 - [x] 4.5 `callers-sync.yml` + `scripts/sync_callers.py` with tests; CLAUDE.md rows; arami added to `hooks-sync.yml`
-- [ ] 4.6 Check each app and design/foundation against the branch, then release `v2`
+- [x] 4.6 Check each app and design/foundation against the branch, then release `v2`: v2 = 2.21.0
 
 ## 5. Rollout
 
-- [ ] 5.1 `callers-sync` PRs in the four apps (identical `pr.yml`, `e2e-check.yml`) merged
-- [ ] 5.2 Archive this change
+- [x] 5.1 `callers-sync` PRs in the four apps (identical `pr.yml`, `e2e-check.yml`) merged, and expo-app-template#27
+- [x] 5.2 Archive this change

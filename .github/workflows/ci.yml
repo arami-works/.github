@@ -143,8 +143,16 @@ on:
         type: string
         required: false
         default: ""
+      gitleaks:
+        description: >-
+          On pull requests, scan the commits the PR adds for leaked keys and tokens with
+          gitleaks and the shared templates/gitleaks.toml (INF-2570). A false positive goes
+          in the repo's `.gitleaksignore` by fingerprint. false turns the step off.
+        type: boolean
+        required: false
+        default: true
       scripts_ref:
-        description: "Ref of arami-works/.github to fetch contract_check.py from (tag, branch or SHA)"
+        description: "Ref of arami-works/.github to fetch contract_check.py and templates/gitleaks.toml from (tag, branch or SHA)"
         type: string
         required: false
         default: "v2"
@@ -365,6 +373,44 @@ jobs:
             exit 1
           fi
           echo "| migrations | passed |" >> "$GITHUB_STEP_SUMMARY"
+      # INF-2570: every PR, docs-only ones too (paths_ignore skips only the slots), scans the
+      # commits it adds; history before the merge base is never read.
+      - name: Gitleaks
+        id: gitleaks
+        if: ${{ !cancelled() && inputs.gitleaks && github.event_name == 'pull_request' && steps.resolve.outcome == 'success' }}
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=linux_x64 sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+            macOS-ARM64) asset=darwin_arm64 sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+            *) echo "::error title=gitleaks::no gitleaks $GITLEAKS_VERSION build pinned for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          tmp="$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")"
+          tarball="$tmp/gitleaks_${GITLEAKS_VERSION}_${asset}.tar.gz"
+          curl -fsSL --retry 2 -o "$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_${asset}.tar.gz"
+          echo "$sum  $tarball" | shasum -a 256 -c --quiet
+          tar -xzf "$tarball" -C "$tmp" gitleaks
+          # The shared config lives in arami-works/.github (public), at `scripts_ref`.
+          git init -q "$tmp/arami-github"
+          git -C "$tmp/arami-github" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$tmp/arami-github" checkout -q FETCH_HEAD -- templates/gitleaks.toml
+          base="$(git merge-base "$BASE_SHA" HEAD)"
+          echo "::group::gitleaks"
+          code=0
+          "$tmp/gitleaks" git . --config "$tmp/arami-github/templates/gitleaks.toml" \
+            --log-opts="$base..HEAD" --redact --verbose --no-banner || code=$?
+          echo "::endgroup::"
+          if [ "$code" -ne 0 ]; then
+            echo "| gitleaks | failed |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=gitleaks::a commit in this PR adds a key or token (log above, redacted). Rotate it and rewrite the commit; a false positive goes in .gitleaksignore by its Fingerprint"
+            exit 1
+          fi
+          echo "| gitleaks | passed |" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test results
         if: ${{ always() && inputs.test_reports && steps.resolve.outputs.has_test == 'true' }}
         uses: actions/upload-artifact@v7
@@ -419,14 +465,16 @@ jobs:
           SETUP_OK: ${{ steps.run.outcome != 'failure' && steps.run.outcome != 'cancelled' }}
           FAILED: ${{ steps.run.outputs.failed }}
           MIGRATIONS: ${{ steps.migrations.outcome }}
+          GITLEAKS: ${{ steps.gitleaks.outcome }}
           EXPECT_FAILURE: ${{ inputs.expect_failure }}
           JOB_STATUS: ${{ job.status }}
         working-directory: .
         run: |
-          # A failed slot, a failed migrations step, or a failed setup before the slots ran,
-          # fails the gate. No slots to run (all paths ignored, or every slot off) passes.
+          # A failed slot, a failed migrations or gitleaks step, or a failed setup before the
+          # slots ran, fails the gate. No slots to run (all paths ignored, or every slot off) passes.
           if [ "$RESOLVE" != "success" ]; then echo "::error::could not resolve slots"; exit 1; fi
           if [ "$MIGRATIONS" = "failure" ]; then FAILED="${FAILED:+$FAILED }migrations"; fi
+          if [ "$GITLEAKS" = "failure" ]; then FAILED="${FAILED:+$FAILED }gitleaks"; fi
           failed=false
           if [ -n "$FAILED" ] || [ "$SETUP_OK" != "true" ]; then failed=true; fi
           if [ "$SLOTS" != "[]" ] && [ -z "$FAILED" ] && [ "$JOB_STATUS" != "success" ]; then failed=true; fi

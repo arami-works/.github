@@ -1,9 +1,10 @@
 name: DB
 
 # The app's Supabase database on a fresh local instance (INF-2415): applies every migration,
-# lints the schema, runs the pgTAP tests in supabase/tests (RLS is the main privacy control)
-# and checks the generated types are current. An app whose package.json has a `test:db` script
-# gets it run after the pgTAP tests, against the same instance with Realtime on (INF-2534).
+# lints the schema, runs the pgTAP tests in supabase/tests (RLS is the main privacy control),
+# checks every public table and function has a test (INF-2549) and checks the generated types
+# are current. An app whose package.json has a `test:db` script gets it run after the pgTAP
+# tests, against the same instance with Realtime on (INF-2534).
 #
 # Callers run it as job `db` in their `PR` workflow (fixtures/callers/pr.yml), so the check
 # is `db / supabase`. Always a GitHub-hosted runner: `supabase db start` needs Docker.
@@ -36,6 +37,11 @@ on:
         required: false
         type: string
         default: "."
+      scripts_ref:
+        description: "Ref of arami-works/.github to fetch scripts/db_coverage.py from. The self-test passes the PR head."
+        required: false
+        type: string
+        default: "v2"
 
 permissions:
   contents: read
@@ -90,6 +96,24 @@ jobs:
             exit 0
           fi
           supabase test db
+      # INF-2549: every public table needs a pgTAP test that switches role (RLS), every function
+      # a test that calls it (a trigger function counts through a tested table). Known gaps are
+      # listed with a reason in supabase/tests/uncovered.json, which may only shrink.
+      - name: Schema coverage
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/cheunjm-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          db_url=$(supabase status -o env --override-name db.url=DB_URL | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+          python3 "$dir/scripts/db_coverage.py" sql > "$RUNNER_TEMP/catalog.sql"
+          psql "$db_url" -X -At -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/catalog.sql" > "$RUNNER_TEMP/catalog.json"
+          python3 "$dir/scripts/db_coverage.py" check --catalog "$RUNNER_TEMP/catalog.json" \
+            --tests supabase/tests --uncovered supabase/tests/uncovered.json --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         if: steps.testdb.outputs.has == 'true'
         with:

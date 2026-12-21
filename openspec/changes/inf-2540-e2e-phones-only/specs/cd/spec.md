@@ -10,3 +10,7 @@ When e2e covers iOS, `build / ios` SHALL upload artifact `e2e-app-ios-device` ho
 #### Scenario: No installable profile
 - **WHEN** `<env>` is store-signed and `eas.json` has no `<env>-internal`
 - **THEN** `build / ios` fails with an error naming `<env>-internal`, and `e2e / ios` does not run
+
+#### Scenario: No simulator build
+- **WHEN** e2e covers iOS
+- **THEN** no `e2e-<env>` simulator build is made and no `e2e-app-ios` artifact is uploaded

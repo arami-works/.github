@@ -474,26 +474,6 @@ jobs:
           echo "Maestro $(installed) at $MAESTRO_DIR"
           echo "$MAESTRO_DIR/bin" >> "$GITHUB_PATH"
 
-      # The test command goes into one file, run by the suite step below.
-      - name: Write test script
-        env:
-          COMMAND: ${{ inputs.test-command }}
-          FLOWS: ${{ inputs.flows-path }}
-          TAGS: ${{ inputs.include-tags }}
-        run: |
-          mkdir -p "$E2E_ARTIFACTS"
-          script="$RUNNER_TEMP/e2e-test.sh"
-          if [ -n "$COMMAND" ]; then
-            printf 'set -euo pipefail\n%s\n' "$COMMAND" > "$script"
-          else
-            tagargs=""
-            if [ -n "$TAGS" ]; then tagargs=$(printf ' --include-tags %q' "$TAGS"); fi
-            # shellcheck disable=SC2016 # $E2E_DEVICE must expand when the script runs
-            printf 'set -euo pipefail\nmaestro --device "$E2E_DEVICE" test "%s"%s --format junit --output "%s/report.xml" --debug-output "%s/maestro"\n' \
-              "$FLOWS" "$tagargs" "$E2E_ARTIFACTS" "$E2E_ARTIFACTS" > "$script"
-          fi
-          echo "E2E_TEST_SCRIPT=$script" >> "$GITHUB_ENV"
-
       # Phones are shared by every runner on the host, so a job claims one with a
       # lock directory per serial and waits while another job holds it (INF-2439).
       # A phone that is unauthorized, offline or not booted is reported, and with
@@ -575,14 +555,129 @@ jobs:
           adb -s "$E2E_DEVICE" install -r "$E2E_APK"
 
       # Maestro reads ~/.android from the JVM's user.home; point it at the
-      # job's Android state, not the host's ~/.android.
+      # job's Android state, not the host's ~/.android. Smoke flows run first,
+      # and a failure is retried once only after an infra error (INF-2540 D5, D6).
       - name: Run Maestro suite
+        env:
+          COMMAND: ${{ inputs.test-command }}
+          FLOWS: ${{ inputs.flows-path }}
+          TAGS: ${{ inputs.include-tags }}
         run: |
           maestro_home="$RUNNER_TEMP/maestro-home"
           mkdir -p "$maestro_home"
           ln -sfn "$ANDROID_USER_HOME" "$maestro_home/.android"
           export JAVA_TOOL_OPTIONS="-Duser.home=$maestro_home${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}"
-          bash "$E2E_TEST_SCRIPT"
+          # suite DIR [ARGS]: one run of the suite, its report and logs in DIR.
+          suite() {
+            local out=$1
+            shift
+            if [ -n "$COMMAND" ]; then
+              bash -euo pipefail -c "$COMMAND"
+              return
+            fi
+            maestro --device "$E2E_DEVICE" test "$FLOWS" "$@" --format junit \
+              --output "$out/report.xml" --debug-output "$out/maestro"
+          }
+          # >>> suite lib: identical in the android and ios jobs (INF-2540 D5, D6, D12)
+          # A failed run is retried once, on the same phone, only when its output shows an
+          # infra error and no assertion failure; an assertion anywhere wins.
+          ASSERT_RE='element not found|assertion is false|assertion failed|app crashed'
+          INFRA_RE='(driver|agent|xctest|wda).*(fail|error|timed? ?out|did not start|crash)|install_failed|failed to install|installation failed|could not install|device.*(not found|disconnected|offline|unavailable|not connected|lost)|no (devices?|phones?|iphones?) (found|connected|attached)|adb: (error|device)|error: (device|no devices)|adb server|connection (refused|reset)|broken pipe|io ?exception|deadline_?exceeded'
+          # classify DIR: assertion, infra or unknown, from a failed run's output in DIR.
+          classify() {
+            if grep -rqsiE "$ASSERT_RE" "$1/suite.log" "$1/report.xml" "$1/maestro"; then
+              echo assertion
+            elif grep -qsiE "$INFRA_RE" "$1/suite.log" "$1/report.xml"; then
+              echo infra
+            else
+              echo unknown
+            fi
+          }
+          # flow_counts PATH: "<smoke> <other>", the flows Maestro runs from PATH (the
+          # `flows:` globs of its config.yaml, else its top-level files), by `tags:` header.
+          flow_counts() {
+            python3 - "$1" <<'PY'
+          import glob, os, re, sys
+
+          root = sys.argv[1]
+          if os.path.isfile(root):
+              files = [root]
+          else:
+              globs, on = [], False
+              cfg = os.path.join(root, "config.yaml")
+              for line in open(cfg, encoding="utf-8") if os.path.isfile(cfg) else []:
+                  if re.match(r"flows:\s*$", line):
+                      on = True
+                  elif on and (m := re.match(r"\s+-\s*['\"]?([^'\"#\s]+)", line)):
+                      globs.append(m.group(1))
+                  elif on and line.strip() and not line[0].isspace():
+                      on = False
+              files = sorted(
+                  {
+                      f
+                      for g in globs or ["*.yaml", "*.yml"]
+                      for f in glob.glob(os.path.join(root, g), recursive=True)
+                      if os.path.isfile(f) and os.path.basename(f) not in ("config.yaml", "config.yml")
+                  }
+              )
+          smoke = 0
+          for f in files:
+              head = re.split(r"^---", open(f, encoding="utf-8").read(), maxsplit=1, flags=re.M)[0]
+              m = re.search(r"^tags:(.*(?:\n[ \t]+-.*)*)", head, re.M)
+              smoke += bool(m and "smoke" in re.findall(r"[\w-]+", m.group(1)))
+          print(smoke, len(files) - smoke)
+          PY
+          }
+          retried=0
+          # run_stage DIR [ARGS]: runs the suite into DIR, retrying once after an infra error.
+          run_stage() {
+            local out=$1 kind f
+            shift
+            mkdir -p "$out"
+            if suite "$out" "$@" 2>&1 | tee "$out/suite.log"; then return 0; fi
+            kind=$(classify "$out")
+            case "$kind:$retried" in
+              assertion:*)
+                echo "::error::e2e failed on an assertion; not retried (only infra errors are)"
+                return 1 ;;
+              unknown:*)
+                echo "::error::e2e failed with no known infra error in its output; not retried"
+                return 1 ;;
+              infra:1)
+                echo "::error::e2e hit an infra error again after its one retry"
+                return 1 ;;
+            esac
+            retried=1
+            echo "::warning::e2e hit an infra error on the phone; running it once more on it"
+            mkdir -p "$out/attempt-1"
+            for f in suite.log report.xml maestro; do
+              if [ -e "$out/$f" ]; then mv "$out/$f" "$out/attempt-1/"; fi
+            done
+            suite "$out" "$@" 2>&1 | tee "$out/suite.log"
+          }
+          # Smoke flows first, the rest only once they pass. A test-command or
+          # include-tags runs in one stage.
+          if [ -n "$COMMAND" ]; then
+            run_stage "$E2E_ARTIFACTS"
+            exit
+          fi
+          if [ -n "$TAGS" ]; then
+            run_stage "$E2E_ARTIFACTS" --include-tags "$TAGS"
+            exit
+          fi
+          read -r smoke other < <(flow_counts "$FLOWS")
+          if [ "$smoke" = 0 ]; then
+            echo "::warning::no smoke flows in $FLOWS; running the whole suite in one stage"
+            run_stage "$E2E_ARTIFACTS"
+            exit
+          fi
+          if ! run_stage "$E2E_ARTIFACTS/smoke" --include-tags smoke; then
+            echo "::error::smoke flows failed; the other $other flows did not run"
+            exit 1
+          fi
+          if [ "$other" = 0 ]; then exit 0; fi
+          run_stage "$E2E_ARTIFACTS" --exclude-tags smoke
+          # <<< suite lib
 
       - name: Tear down
         if: always() && inputs.teardown-command != ''
@@ -1031,8 +1126,8 @@ jobs:
       # Maestro's Android client also reads ~/.android/adbkey from the JVM's
       # user.home (ignoring ANDROID_USER_HOME) even on iOS. Give the JVM a
       # job-local home so an iOS run never touches the host's Android state.
-      # A failed suite runs once more on the same iPhone; the first attempt's
-      # output is kept under attempt-1/.
+      # Smoke flows run first, and a failure is retried once on the same
+      # iPhone only after an infra error (INF-2540 D5, D6).
       - name: Run Maestro suite
         env:
           COMMAND: ${{ inputs.test-command }}
@@ -1044,30 +1139,121 @@ jobs:
           maestro_home="$RUNNER_TEMP/maestro-home"
           mkdir -p "$maestro_home/.android"
           export JAVA_TOOL_OPTIONS="-Duser.home=$maestro_home${JAVA_TOOL_OPTIONS:+ $JAVA_TOOL_OPTIONS}"
-          run_suite() {
+          # suite DIR [ARGS]: one run of the suite, its report and logs in DIR.
+          suite() {
+            local out=$1 name vars=()
+            shift
             if [ -n "$COMMAND" ]; then
               bash -euo pipefail -c "$COMMAND"
               return
             fi
-            tags=()
-            if [ -n "$TAGS" ]; then tags=(--include-tags "$TAGS"); fi
             # maestro-runner passes flow variables only through -e; hand it every
             # MAESTRO_* variable, as Maestro reads them from the shell (INF-2439).
-            vars=()
             while IFS= read -r name; do vars+=(-e "$name"); done < <(compgen -e | grep '^MAESTRO_' || true)
             maestro-runner --platform ios --team-id "$TEAM_ID" --device "$E2E_DEVICE" \
-              --app-file "$E2E_IPA" test "$FLOWS" ${vars[@]+"${vars[@]}"} ${tags[@]+"${tags[@]}"} \
-              --format junit --output "$E2E_ARTIFACTS/report.xml" \
-              --test-output-dir "$E2E_ARTIFACTS/maestro"
+              --app-file "$E2E_IPA" test "$FLOWS" ${vars[@]+"${vars[@]}"} "$@" \
+              --format junit --output "$out/report.xml" --test-output-dir "$out/maestro"
           }
-          if run_suite; then exit 0; fi
-          echo "::warning::iOS suite failed on the iPhone; retrying once on it"
-          first="$RUNNER_TEMP/e2e-attempt-1"
-          rm -rf "$first"
-          mv "$E2E_ARTIFACTS" "$first"
-          mkdir -p "$E2E_ARTIFACTS"
-          mv "$first" "$E2E_ARTIFACTS/attempt-1"
-          run_suite
+          # >>> suite lib: identical in the android and ios jobs (INF-2540 D5, D6, D12)
+          # A failed run is retried once, on the same phone, only when its output shows an
+          # infra error and no assertion failure; an assertion anywhere wins.
+          ASSERT_RE='element not found|assertion is false|assertion failed|app crashed'
+          INFRA_RE='(driver|agent|xctest|wda).*(fail|error|timed? ?out|did not start|crash)|install_failed|failed to install|installation failed|could not install|device.*(not found|disconnected|offline|unavailable|not connected|lost)|no (devices?|phones?|iphones?) (found|connected|attached)|adb: (error|device)|error: (device|no devices)|adb server|connection (refused|reset)|broken pipe|io ?exception|deadline_?exceeded'
+          # classify DIR: assertion, infra or unknown, from a failed run's output in DIR.
+          classify() {
+            if grep -rqsiE "$ASSERT_RE" "$1/suite.log" "$1/report.xml" "$1/maestro"; then
+              echo assertion
+            elif grep -qsiE "$INFRA_RE" "$1/suite.log" "$1/report.xml"; then
+              echo infra
+            else
+              echo unknown
+            fi
+          }
+          # flow_counts PATH: "<smoke> <other>", the flows Maestro runs from PATH (the
+          # `flows:` globs of its config.yaml, else its top-level files), by `tags:` header.
+          flow_counts() {
+            python3 - "$1" <<'PY'
+          import glob, os, re, sys
+
+          root = sys.argv[1]
+          if os.path.isfile(root):
+              files = [root]
+          else:
+              globs, on = [], False
+              cfg = os.path.join(root, "config.yaml")
+              for line in open(cfg, encoding="utf-8") if os.path.isfile(cfg) else []:
+                  if re.match(r"flows:\s*$", line):
+                      on = True
+                  elif on and (m := re.match(r"\s+-\s*['\"]?([^'\"#\s]+)", line)):
+                      globs.append(m.group(1))
+                  elif on and line.strip() and not line[0].isspace():
+                      on = False
+              files = sorted(
+                  {
+                      f
+                      for g in globs or ["*.yaml", "*.yml"]
+                      for f in glob.glob(os.path.join(root, g), recursive=True)
+                      if os.path.isfile(f) and os.path.basename(f) not in ("config.yaml", "config.yml")
+                  }
+              )
+          smoke = 0
+          for f in files:
+              head = re.split(r"^---", open(f, encoding="utf-8").read(), maxsplit=1, flags=re.M)[0]
+              m = re.search(r"^tags:(.*(?:\n[ \t]+-.*)*)", head, re.M)
+              smoke += bool(m and "smoke" in re.findall(r"[\w-]+", m.group(1)))
+          print(smoke, len(files) - smoke)
+          PY
+          }
+          retried=0
+          # run_stage DIR [ARGS]: runs the suite into DIR, retrying once after an infra error.
+          run_stage() {
+            local out=$1 kind f
+            shift
+            mkdir -p "$out"
+            if suite "$out" "$@" 2>&1 | tee "$out/suite.log"; then return 0; fi
+            kind=$(classify "$out")
+            case "$kind:$retried" in
+              assertion:*)
+                echo "::error::e2e failed on an assertion; not retried (only infra errors are)"
+                return 1 ;;
+              unknown:*)
+                echo "::error::e2e failed with no known infra error in its output; not retried"
+                return 1 ;;
+              infra:1)
+                echo "::error::e2e hit an infra error again after its one retry"
+                return 1 ;;
+            esac
+            retried=1
+            echo "::warning::e2e hit an infra error on the phone; running it once more on it"
+            mkdir -p "$out/attempt-1"
+            for f in suite.log report.xml maestro; do
+              if [ -e "$out/$f" ]; then mv "$out/$f" "$out/attempt-1/"; fi
+            done
+            suite "$out" "$@" 2>&1 | tee "$out/suite.log"
+          }
+          # Smoke flows first, the rest only once they pass. A test-command or
+          # include-tags runs in one stage.
+          if [ -n "$COMMAND" ]; then
+            run_stage "$E2E_ARTIFACTS"
+            exit
+          fi
+          if [ -n "$TAGS" ]; then
+            run_stage "$E2E_ARTIFACTS" --include-tags "$TAGS"
+            exit
+          fi
+          read -r smoke other < <(flow_counts "$FLOWS")
+          if [ "$smoke" = 0 ]; then
+            echo "::warning::no smoke flows in $FLOWS; running the whole suite in one stage"
+            run_stage "$E2E_ARTIFACTS"
+            exit
+          fi
+          if ! run_stage "$E2E_ARTIFACTS/smoke" --include-tags smoke; then
+            echo "::error::smoke flows failed; the other $other flows did not run"
+            exit 1
+          fi
+          if [ "$other" = 0 ]; then exit 0; fi
+          run_stage "$E2E_ARTIFACTS" --exclude-tags smoke
+          # <<< suite lib
 
       - name: Tear down
         if: always() && inputs.teardown-command != ''

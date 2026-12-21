@@ -14,13 +14,13 @@
 
 ## 3. Fail fast (layer 3)
 
-- [ ] 3.1 `scripts/e2e_failure.py classify`: assertion vs infra from the suite's output, with tests
-- [ ] 3.2 Retry once only on `infra`
-- [ ] 3.3 Smoke stage (`--include-tags smoke`), then the rest (`--exclude-tags smoke`); single stage with a warning when no flow is tagged `smoke`
-- [ ] 3.4 `cd_app.py build`: always upload `e2e-app-ios-device` when e2e covers iOS, or fail naming the missing profile; tests
+- [x] 3.1 Classifier: assertion vs infra from the suite's output, inline in both jobs (D12), with tests (`scripts/test_e2e_maestro_suite.py`)
+- [x] 3.2 Retry once per job, only on `infra` (D13)
+- [x] 3.3 Smoke stage (`--include-tags smoke`), then the rest (`--exclude-tags smoke`); single stage with a warning when no flow is tagged `smoke`
+- [x] 3.4 `cd_app.py build`: always upload `e2e-app-ios-device` when e2e covers iOS, or fail naming the missing profile; no iOS simulator build (D14); tests
 
 ## 4. Rollout
 
 - [ ] 4.1 Release `v2`
-- [ ] 4.2 Apps: tag sign-in, tabs and sign-out flows `smoke`; giveandtake gets an iPhone-installable profile
+- [ ] 4.2 Apps: tag sign-in, tabs and sign-out flows `smoke` (every app already has an iPhone-installable profile)
 - [ ] 4.3 Archive this change

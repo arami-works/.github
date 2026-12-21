@@ -14,5 +14,5 @@
 ## 3. Rollout
 
 - [x] 3.1 Merge, move `v2` (2.19.0)
-- [ ] 3.2 The next starlog Production run with Jace's OK: Play internal release notes set (ko-KR), App Store skipped until 1.x is live
-- [ ] 3.3 Close INF-2538
+- [x] 3.2 The next starlog Production run with Jace's OK: Play internal release notes set (ko-KR), App Store skipped until 1.x is live (run https://github.com/arami-works/starlog/actions/runs/50745471477: Play 1.11.0 (1011003) ko-KR default text read back; iOS 1.11.0 (13) skipped, no live version)
+- [x] 3.3 Close INF-2538

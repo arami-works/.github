@@ -1,7 +1,8 @@
 // figma-layering.json snapshot (D213, D215). Run with use_figma (read-only) in the package's Figma file and save the
 // returned JSON as figma-layering.json next to package.json. For every Organisms/* and Templates/* set it records what
 // sits inside its variants (summed over variants), without entering instances: instance counts by component (set) name, raw node counts by type,
-// and frames that are not bare layout frames. Slots are layout: their contents are scanned. figma-layering.test.ts applies the rule to these facts.
+// and frames that are not bare layout frames. Slots are layout: their contents are scanned, including the content the organism puts into the
+// slots of an instance it holds (an instance's own internals are skipped). figma-layering.test.ts applies the rule to these facts.
 const VISIBLE = (paints) => Array.isArray(paints) && paints.some((p) => p.visible !== false);
 function bare(frame) {
   return (
@@ -11,6 +12,18 @@ function bare(frame) {
     frame.cornerRadius === 0 &&
     !(frame.effects || []).some((e) => e.visible !== false)
   );
+}
+// Slot content of an instance belongs to the organism, not to the instance's component: collect the SLOTs of the
+// instance itself, without entering its nested instances (their slots hold the component's own defaults).
+function instanceSlots(instance) {
+  const slots = [];
+  const stack = [...instance.children];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.type === "SLOT") slots.push(node);
+    else if (node.type !== "INSTANCE" && "children" in node) stack.push(...node.children);
+  }
+  return slots;
 }
 async function scan(root) {
   const instances = {};
@@ -25,6 +38,7 @@ async function scan(root) {
       const owner = main && main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
       const name = owner ? owner.name : "(missing component)";
       instances[name] = (instances[name] || 0) + 1;
+      for (const slot of instanceSlots(node)) stack.push(...slot.children);
     } else if (node.type === "SLOT") {
       stack.push(...node.children);
     } else if (node.type === "FRAME") {

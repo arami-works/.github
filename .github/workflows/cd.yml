@@ -24,8 +24,9 @@ name: CD
 #                   (scripts/auth_email.py, INF-2422).
 #   build / <p>     Doppler EXPO_PUBLIC_* -> the EAS environment, expo.version = version, then
 #                   `cd_app.py build`: eas build --local in a Studio slot (D37) of the store
-#                   and installable builds and the e2e-<env> test build of this platform only;
-#                   uploads them (cd-app-<env>-<p>, e2e-app-<p>, e2e-app-ios-device).
+#                   and installable builds and the e2e build of this platform only (Android:
+#                   the APK or e2e-<env>; iOS: an iPhone-installable IPA, INF-2540 D8);
+#                   uploads them (cd-app-<env>-<p>, e2e-app-android, e2e-app-ios-device).
 #   e2e / <p>       e2e-maestro.yml on this run's test build (master: flows tagged smoke).
 #   app / <p>       on the platform's publish runner, after its e2e passed: `cd_app.py publish`:
 #                   OTA (runtime = the version's major.minor, INF-2473) -> Firebase / store submit (D44)
@@ -1018,34 +1019,9 @@ jobs:
           retention-days: 7
           overwrite: true
 
-      - name: Upload iOS test build
-        id: e2e_upload_ios
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-app-ios
-          path: ${{ runner.temp }}/cd-out/ios/e2e/
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Wait before retrying the iOS test build upload
-        if: steps.e2e_upload_ios.outcome == 'failure'
-        run: sleep 30
-
-      - name: Retry iOS test build upload
-        if: steps.e2e_upload_ios.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-app-ios
-          path: ${{ runner.temp }}/cd-out/ios/e2e/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
-      # The Firebase IPA, signed for the team's iPhones: e2e runs it on a phone plugged
-      # into the Studio (INF-2439), and fails without it, since there is no simulator
-      # (INF-2540). Absent when this run sent no IPA to Firebase.
+      # The IPA signed for the team's iPhones: e2e runs it on a phone plugged into the
+      # Studio (INF-2439). There is no simulator build (INF-2540 D3); `cd_app.py build`
+      # fails, naming the profile, when the app has no installable IPA (D8).
       - name: Upload iOS device build
         id: e2e_upload_ios_device
         if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'
@@ -1054,7 +1030,7 @@ jobs:
         with:
           name: e2e-app-ios-device
           path: ${{ runner.temp }}/cd-out/ios/e2e-device/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7
 
       - name: Wait before retrying the iOS device build upload
@@ -1067,7 +1043,7 @@ jobs:
         with:
           name: e2e-app-ios-device
           path: ${{ runner.temp }}/cd-out/ios/e2e-device/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7
           overwrite: true
 

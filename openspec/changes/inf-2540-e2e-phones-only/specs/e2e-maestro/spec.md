@@ -49,8 +49,16 @@ After a failed suite run, the job SHALL run the suite once more on the same phon
 - **WHEN** the suite fails because the XCTest driver did not start
 - **THEN** the suite runs once more on the same iPhone
 
+#### Scenario: One retry per job
+- **WHEN** the smoke stage was retried after an infra error and the next stage hits another
+- **THEN** the job fails without a second retry
+
+#### Scenario: Unrecognised failure
+- **WHEN** a failed run's output shows neither an infra error nor an assertion
+- **THEN** the job fails without a retry
+
 ### Requirement: Smoke flows first
-With an empty `test-command` and empty `include-tags`, the job SHALL run the flows tagged `smoke` first and, only if they pass, the remaining flows with `--exclude-tags smoke`. When no flow is tagged `smoke`, it SHALL run the whole suite in one stage with a warning. A non-empty `include-tags` SHALL run only those tags, in one stage (INF-2540 D6).
+With an empty `test-command` and empty `include-tags`, the android and ios jobs SHALL run the flows tagged `smoke` first and, only if they pass, the remaining flows with `--exclude-tags smoke`. When no flow is tagged `smoke`, it SHALL run the whole suite in one stage with a warning. A non-empty `include-tags` SHALL run only those tags, in one stage (INF-2540 D6).
 
 #### Scenario: Sign-in broken
 - **WHEN** the `smoke` flow `sign-in.yaml` fails
@@ -59,6 +67,14 @@ With an empty `test-command` and empty `include-tags`, the job SHALL run the flo
 #### Scenario: No smoke tags
 - **WHEN** no flow under `flows-path` carries the `smoke` tag
 - **THEN** the job warns `no smoke flows` and runs the whole suite once
+
+#### Scenario: Smoke passes
+- **WHEN** the `smoke` flows pass and other flows exist
+- **THEN** the job runs the other flows with `--exclude-tags smoke`; the smoke report is under `<artifact-path>/smoke/` and the rest's at `<artifact-path>/report.xml`
+
+#### Scenario: Production smoke run
+- **WHEN** `include-tags` is `smoke`
+- **THEN** only the `smoke` flows run, in one stage
 
 ## MODIFIED Requirements
 

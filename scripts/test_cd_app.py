@@ -51,6 +51,16 @@ EAS = {
 }
 
 
+# EAS plus an installable master-internal: iOS e2e needs an IPA an iPhone can install,
+# and master is store-signed (INF-2540 D8).
+EAS_INTERNAL = json.loads(json.dumps(EAS))
+EAS_INTERNAL["build"]["master-internal"] = {
+    "extends": "master",
+    "distribution": "internal",
+    "android": {"buildType": "apk"},
+}
+
+
 def cfg(**kw):
     base = dict(
         environment="develop",
@@ -199,7 +209,7 @@ class PlanTest(unittest.TestCase):
         for c in cases:
             for platform in ("android", "ios"):
                 with self.subTest(env=c.environment, platform=platform, app=c.app):
-                    for s in cd_app.plan_platform(c, EAS, platform):
+                    for s in cd_app.plan_platform(c, EAS_INTERNAL, platform):
                         argv = " ".join(s.argv or [])
                         self.assertNotIn("eas upload", argv)
                         self.assertNotIn("build:list", argv)
@@ -437,28 +447,25 @@ class PlanTest(unittest.TestCase):
         steps = cd_app.plan_platform(cfg(app=False, e2e=True), EAS, "android")
         self.assertEqual(names(steps), ["build e2e-develop"])
 
-    def test_e2e_ios_builds_a_simulator_build(self):
+    def test_e2e_ios_reuses_an_installable_release_ipa(self):
+        # INF-2540 D3: no simulator build; develop is internal, so its IPA installs.
         steps = cd_app.plan_platform(cfg(e2e=True, sideload_apk=True), EAS, "ios")
-        self.assertEqual(names(steps), ["ota", "build develop", "build e2e-develop"])
-        self.assertEqual(steps[-1].output, "/out/ios/e2e/app.tar.gz")
+        self.assertEqual(names(steps), ["ota", "build develop", "copy ipa for e2e"])
+        self.assertEqual(
+            steps[-1].argv, ["cp", "/out/ios/develop.ipa", steps[-1].output]
+        )
+        self.assertEqual(steps[-1].output, "/out/ios/e2e-device/app.ipa")
 
     def test_e2e_ios_gets_the_firebase_ipa_for_a_phone(self):
         c = cfg(e2e=True, firebase_groups="qa")
         steps = cd_app.plan_platform(c, EAS, "ios")
         self.assertEqual(
             names(steps),
-            [
-                "ota",
-                "build develop",
-                "firebase develop",
-                "build e2e-develop",
-                "copy firebase ipa for e2e",
-            ],
+            ["ota", "build develop", "firebase develop", "copy ipa for e2e"],
         )
         self.assertEqual(
             steps[-1].argv, ["cp", "/out/ios/develop.ipa", steps[-1].output]
         )
-        self.assertEqual(steps[-1].output, "/out/ios/e2e-device/app.ipa")
 
     def test_e2e_master_ios_gets_the_internal_ipa_for_a_phone(self):
         eas = json.loads(json.dumps(EAS))
@@ -468,16 +475,51 @@ class PlanTest(unittest.TestCase):
         }
         c = cfg(environment="master", message="v1.4.0", e2e=True, firebase_groups="qa")
         steps = cd_app.plan_platform(c, eas, "ios")
-        self.assertEqual(steps[-1].name, "copy firebase ipa for e2e")
+        self.assertEqual(names(steps).count("build master-internal"), 1)
+        self.assertEqual(steps[-1].name, "copy ipa for e2e")
         self.assertEqual(steps[-1].argv[1], "/out/ios/master-internal.ipa")
 
-    def test_e2e_ios_without_firebase_has_no_phone_ipa(self):
-        steps = cd_app.plan_platform(cfg(e2e=True), EAS, "ios")
-        self.assertNotIn("copy firebase ipa for e2e", names(steps))
+    def test_e2e_master_ios_without_firebase_builds_the_internal_ipa(self):
+        # INF-2540 D8: e2e alone is reason enough to build <env>-internal.
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+        }
+        c = cfg(environment="master", message="v1.4.0", e2e=True)
+        steps = cd_app.plan_platform(c, eas, "ios")
+        self.assertEqual(
+            names(steps),
+            ["ota", "build master", "build master-internal", "copy ipa for e2e"],
+        )
+        self.assertEqual(steps[-1].argv[1], "/out/ios/master-internal.ipa")
+
+    def test_e2e_ios_without_an_installable_profile_fails(self):
+        c = cfg(environment="master", message="v1.4.0", e2e=True)
+        with self.assertRaisesRegex(
+            cd_app.AppError, "no installable master-internal profile"
+        ):
+            cd_app.plan_platform(c, EAS, "ios")
+
+    def test_e2e_ios_ignores_a_simulator_internal_profile(self):
+        eas = json.loads(json.dumps(EAS))
+        eas["build"]["master-internal"] = {
+            "extends": "master",
+            "distribution": "internal",
+            "ios": {"simulator": True},
+        }
+        c = cfg(environment="master", message="v1.4.0", e2e=True)
+        with self.assertRaises(cd_app.AppError):
+            cd_app.plan_platform(c, eas, "ios")
+
+    def test_e2e_ios_does_not_build_or_publish_in_the_publish_phase(self):
+        c = cfg(e2e=True, phase="publish")
+        self.assertNotIn("copy ipa for e2e", names(cd_app.plan_platform(c, EAS, "ios")))
 
     def test_platform_only_in_e2e_gets_only_the_test_build(self):
         steps = cd_app.plan_platform(cfg(platforms=["android"], e2e=True), EAS, "ios")
-        self.assertEqual(names(steps), ["build e2e-develop"])
+        self.assertEqual(names(steps), ["build develop", "copy ipa for e2e"])
+        self.assertEqual(steps[0].output, "/out/ios/develop.ipa")
 
     def test_missing_e2e_profile_fails(self):
         eas = {"build": {"develop": {}}}
@@ -735,7 +777,7 @@ class FreshTmpdirTest(unittest.TestCase):
         for platform in ("android", "ios"):
             builds = [
                 s
-                for s in cd_app.plan_platform(c, EAS, platform)
+                for s in cd_app.plan_platform(c, EAS_INTERNAL, platform)
                 if s.name.startswith("build ")
             ]
             self.assertTrue(builds)
@@ -806,7 +848,7 @@ class XcodeArchiveCleanupTest(unittest.TestCase):
             e2e=True, environment="master", message="v1.4.0", firebase_groups="master"
         )
         for platform in ("android", "ios"):
-            for s in cd_app.plan_platform(c, EAS, platform):
+            for s in cd_app.plan_platform(c, EAS_INTERNAL, platform):
                 if not s.name.startswith("build "):
                     self.assertFalse(s.clean_archives, s.name)
                     continue
@@ -814,7 +856,7 @@ class XcodeArchiveCleanupTest(unittest.TestCase):
                 self.assertEqual(s.clean_archives, expected, (platform, s.name))
         ios = [
             s
-            for s in cd_app.plan_platform(c, EAS, "ios")
+            for s in cd_app.plan_platform(c, EAS_INTERNAL, "ios")
             if s.name.startswith("build ") and s.output.endswith(".ipa")
         ]
         self.assertTrue(ios)
@@ -1323,8 +1365,8 @@ class PhaseTest(unittest.TestCase):
         self.assertNotIn("ota", steps)
         self.assertFalse(any(s.startswith("firebase") for s in steps))
         self.assertIn("build develop", steps)
-        self.assertIn("build e2e-develop", steps)
-        self.assertIn("copy firebase ipa for e2e", steps)
+        self.assertNotIn("build e2e-develop", steps)  # no simulator build (INF-2540 D3)
+        self.assertIn("copy ipa for e2e", steps)
 
     def test_publish_phase_builds_nothing(self):
         c = cfg(

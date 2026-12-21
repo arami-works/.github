@@ -74,3 +74,19 @@ Correction (2026-12-21): the giveandtake run did run on the iPhone (`E2E_REAL_DE
 - **Problem:** D4 lists a locked phone as a reason, but `devicectl` does not report lock state reliably.
 - **Choice:** iOS reports not paired, unavailable, not booted, Developer Mode off and not in the profile; a locked iPhone surfaces as a maestro-runner launch error. Android reports `not booted` separately. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low. `revisit`
 - **Rationale:** a check that can't be trusted would fail good runs.
+
+### D12 Suite logic inline in both jobs, not a fetched script
+- **Problem:** tasks 3.1-3.3 planned `scripts/e2e_failure.py`, but `e2e-maestro.yml` fetches no scripts today; a fetch at `scripts_ref` adds a network step and a version to keep in step.
+- **Options:** (A) a fetched `scripts/e2e_failure.py`; (B) a composite action carrying the script; (C) the classifier, smoke staging and retry as one shell block in each native job, kept identical by a test.
+- **Choice:** C. The block sits between `# >>> suite lib` markers; `scripts/test_e2e_maestro_suite.py` runs both copies against a stub `maestro`/`maestro-runner` and fails when they differ. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+- **Rationale:** no new moving part; the test catches drift between the copies. Revisit if a third consumer appears.
+
+### D13 Retry and staging details
+- **Problem:** D5 and D6 leave open how many retries a staged run gets, what an unrecognised failure is, and where each stage writes.
+- **Choice:** one retry per job, across stages; a failure with neither an infra nor an assertion pattern is not retried (D5 retries only infra); infra is read from `suite.log` and `report.xml` only, assertions also from the debug output, and an assertion wins; the smoke stage writes to `<artifact-path>/smoke/`, the rest to `<artifact-path>/`; a `test-command` runs in one stage and is classified the same way. Flows count as `smoke` by the `tags:` header of the files `config.yaml`'s `flows:` globs pick (else the top-level files). **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+- **Rationale:** a single retry bounds a bad phone's cost; unknown failures are more often real bugs than infra, and D1 asks for cheap failures.
+
+### D14 No iOS simulator build at CD
+- **Problem:** `cd_app.py build` still built `e2e-<env>` (an iOS simulator build) and uploaded `e2e-app-ios`, which no job reads since D3.
+- **Choice:** iOS e2e builds only the device IPA (D8) and the `e2e-app-ios` upload is gone; `e2e-app-ios-device` must hold a file (`if-no-files-found: error`). Android keeps `e2e-<env>` when the run built no APK. **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+- **Rationale:** a 10-minute build nobody uses; every app already has an installable iOS profile (arami, giveandtake and starlog `master-internal`; aramiclaw's `master` is internal).

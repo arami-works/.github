@@ -23,9 +23,12 @@ Per platform, in this order:
      `eas submit` (--store-submit), then store_notes.py fills "What's new" (non-fatal,
      INF-2538). No build is uploaded to EAS: testers get builds from
      Firebase, and the OTA needs no build on record;
-  2. with --e2e: an Android APK this run's release part built (<env>, else <env>-internal)
-     is copied; otherwise profile e2e-<env> (an Android APK or an iOS simulator build) is
-     built. It lands in <out>/<p>/e2e/ for the workflow to upload as artifact e2e-app-<p>.
+  2. with --e2e: on Android, an APK this run's release part built (<env>, else
+     <env>-internal) is copied, otherwise profile e2e-<env> is built, into <out>/android/e2e/
+     (artifact e2e-app-android). On iOS, an IPA an iPhone can install (the Firebase IPA,
+     else <env> or <env>-internal when not store-signed) goes to <out>/ios/e2e-device/
+     (artifact e2e-app-ios-device); with none, the platform fails naming the profile
+     (INF-2540 D8). There is no simulator build.
 With --android-version-floor, before the first Android build the remote versionCode counter is
 raised to major*1000000 + minor*1000 of the app version when it is below (INF-2085 D38), so a
 store build decodes back to major.minor; it never lowers the counter.
@@ -158,6 +161,17 @@ def artifact_ext(profile: dict, platform: str) -> str:
             "apk" if (profile.get("android") or {}).get("buildType") == "apk" else "aab"
         )
     return "tar.gz" if (profile.get("ios") or {}).get("simulator") else "ipa"
+
+
+def device_ipa_profile(eas: dict, name: str) -> dict:
+    """Profile `name` when it builds an IPA an iPhone can install, else {}: not
+    store-signed and not a simulator build (INF-2540 D8)."""
+    if name not in (eas.get("build") or {}):
+        return {}
+    profile = resolve_profile(eas, name)
+    if profile.get("distribution") == "store" or artifact_ext(profile, "ios") != "ipa":
+        return {}
+    return profile
 
 
 def submit_key_path(eas: dict, environment: str) -> str:
@@ -494,7 +508,38 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                     )
                 )
 
-    if want_e2e and cfg.phase != "publish":
+    if want_e2e and cfg.phase != "publish" and platform == "ios":
+        # iOS e2e runs only on a plugged-in iPhone (INF-2540 D3, D8): it needs an IPA
+        # signed for the team's devices. Reuse the one this run sends to Firebase, else
+        # the release build when it is one, else build <env> or <env>-internal now.
+        if not run_ipa:
+            for name in (env, f"{env}-internal"):
+                ipa_profile = device_ipa_profile(eas, name)
+                if not ipa_profile:
+                    continue
+                if release and name == env:
+                    run_ipa = main
+                else:
+                    run_ipa = f"{out}/{name}.ipa"
+                    steps.append(
+                        _build(name, ipa_profile, platform, run_ipa, cfg.asc_key)
+                    )
+                break
+            else:
+                raise AppError(
+                    f"iOS e2e needs an IPA an iPhone can install: eas.json profile {env} "
+                    f"is store-signed or a simulator build, and it has no installable "
+                    f"{env}-internal profile (distribution internal, no ios.simulator)"
+                )
+        device = f"{out}/e2e-device/app.ipa"
+        steps.append(
+            Step(
+                "copy ipa for e2e",
+                ["cp", run_ipa, device],
+                output=device,
+            )
+        )
+    elif want_e2e and cfg.phase != "publish":
         name = f"e2e-{env}"
         # e2e-<env> is read only when it is built: a run's own APK needs no such profile.
         if run_apk:
@@ -510,18 +555,6 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
             e2e_profile = resolve_profile(eas, name)
             path = f"{out}/e2e/app.{artifact_ext(e2e_profile, platform)}"
             steps.append(_build(name, e2e_profile, platform, path, cfg.asc_key))
-        if run_ipa:
-            # The Firebase IPA is signed for the team's registered iPhones, so e2e can run
-            # it on a phone plugged into the Studio; the simulator build above is the
-            # fallback when none is (INF-2439).
-            device = f"{out}/e2e-device/app.ipa"
-            steps.append(
-                Step(
-                    "copy firebase ipa for e2e",
-                    ["cp", run_ipa, device],
-                    output=device,
-                )
-            )
     if cfg.phase == "all":
         return steps
     return [s for s in steps if s.phase in (cfg.phase, "any")]

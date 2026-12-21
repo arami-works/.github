@@ -149,6 +149,10 @@ on:
         description: "GitHub Environment the android and ios jobs run in, for its secret E2E_TEST_ACCOUNTS. Empty sets no environment"
         type: string
         default: ""
+      ref:
+        description: "Commit the flows and test code are checked out at; must be the code the app under test was built from (cd.yml passes the release tag's commit on Production, INF-2552). Empty: the triggering commit"
+        type: string
+        default: ""
     secrets:
       PKG_READ_TOKEN:
         required: false
@@ -275,6 +279,8 @@ jobs:
           printf '%s\n' "$sdk/cmdline-tools/latest/bin" "$sdk/platform-tools" >> "$GITHUB_PATH"
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v7
         with:
@@ -853,6 +859,8 @@ jobs:
           xcodebuild -version
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v7
         with:
@@ -1361,6 +1369,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v7
         with:

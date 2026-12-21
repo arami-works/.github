@@ -1,5 +1,11 @@
 # .github
 
+## 2.23.0
+
+### Minor Changes
+
+- [#387](https://github.com/arami-works/.github/pull/387) [`f287772`](https://github.com/arami-works/.github/commit/f287772f05aa6d4e9cfadefc428171ab78332f98) Thanks [@cheunjm](https://github.com/cheunjm)! - `db.yml` fails `db / supabase` when a `public` table or function has no pgTAP test, unless it is listed with a reason in `supabase/tests/uncovered.json` (INF-2549).
+
 ## 2.22.1
 
 ### Patch Changes

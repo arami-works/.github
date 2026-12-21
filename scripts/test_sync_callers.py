@@ -22,6 +22,7 @@ class SyncTest(unittest.TestCase):
         (self.callers / "pr.yml").write_text("name: PR\n")
         (self.callers / "e2e-check.yml").write_text("name: E2E check\n")
         (self.callers / "title.yml").write_text("name: Title\n")
+        (self.callers / "ota-rollback.yml").write_text("name: Rollback\n")
         (self.callers / "develop.yml").write_text("name: Develop\n")
         self.repo = base / "repo"
         (self.repo / ".github" / "workflows").mkdir(parents=True)
@@ -41,6 +42,7 @@ class SyncTest(unittest.TestCase):
                 ".github/workflows/pr.yml",
                 ".github/workflows/e2e-check.yml",
                 ".github/workflows/title.yml",
+                ".github/workflows/ota-rollback.yml",
             ],
         )
         self.assertEqual(self.wf("pr.yml").read_text(), "name: PR\n")
@@ -94,6 +96,7 @@ class SyncTest(unittest.TestCase):
                 ".github/workflows/pr.yml",
                 ".github/workflows/e2e-check.yml",
                 ".github/workflows/title.yml",
+                ".github/workflows/ota-rollback.yml",
             ],
         )
 

@@ -14,6 +14,7 @@ on:
       - "fixtures/callers/pr.yml"
       - "fixtures/callers/e2e-check.yml"
       - "fixtures/callers/title.yml"
+      - "fixtures/callers/ota-rollback.yml"
       - "scripts/sync_callers.py"
       - ".github/workflows/callers-sync.yml"
   workflow_dispatch:
@@ -86,7 +87,7 @@ jobs:
           commit-message: "ci: sync PR callers from arami-works/.github"
           title: "ci: sync PR callers from arami-works/.github"
           body: |
-            Synced from `fixtures/callers/pr.yml`, `e2e-check.yml` and `title.yml` in arami-works/.github (${{ github.sha }}), so every app runs the same PR checks (INF-2534).
+            Synced from `fixtures/callers/pr.yml`, `e2e-check.yml`, `title.yml` and `ota-rollback.yml` in arami-works/.github (${{ github.sha }}), so every app runs the same PR checks (INF-2534).
 
             These files are generated; change them in arami-works/.github, not here. Auto-merge is on: GitHub merges this once the required checks pass.
 

@@ -40,6 +40,7 @@ The same Figma-first loop, with design's layout: the component on its `↳ <Name
 - **One story per variant** (D208, D217): every variant has exactly one story linking it; no two stories link the same node. A story that is not a real state becomes a new variant, or a `play` check on the original story. Only a set in `MATRIX_SETS` is linked as a whole, by one gallery story (D209).
 - **Layering** (D213): an organism variant holds only atom and molecule instances and bare layout frames (auto-layout, no fill, stroke, radius or effect); a template variant only organism instances, bare layout frames and `TEMPLATE_ATOMS`. Raw text and shapes become atom instances; add the atom first if none fits.
 - **Same PR** (D219): after adding, removing or renaming a variant, or changing what an organism or template is built from, run mode 6 and commit both snapshots with the stories. A fix removes its baseline entries; never add one by hand.
+- **Publish the library yourself** once the Figma work is done, before reporting: the plugin API cannot publish, so use Claude in Chrome on the file. Alt+3 opens Manage libraries; click Publish…, clear any "Invalid assets" first (usually unused properties left after a layer was replaced: delete them with `deleteComponentProperty`), add a one-line description and publish. Done when the file's row reads "No changes". Never hand publishing to Jace.
 
 ### 3. Audit
 

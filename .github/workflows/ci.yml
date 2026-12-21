@@ -197,9 +197,10 @@ jobs:
           AUDIT: ${{ inputs.audit_command }}
           BUILD: ${{ inputs.build_command }}
           WORKDIR: ${{ inputs.working_directory }}
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
         run: |
           python3 - <<'PY'
-          import fnmatch, json, os, subprocess, sys
+          import fnmatch, json, os, shlex, subprocess, sys
 
           e = os.environ
           presets = {
@@ -250,9 +251,10 @@ jobs:
                   if cmd:
                       slots.append({"slot": slot, "cmd": cmd, "install": install})
 
-          # INF-2553 D1: an Expo app's PR that changes its dependencies must leave them on the
-          # versions its SDK expects. Only then, since Expo's patch releases would otherwise turn
-          # every open PR red with no change of its own.
+          # INF-2553 D1, INF-2571: an Expo app's PR that changes its dependencies must leave them
+          # on the major.minor its SDK expects. scripts/expo_deps.py (at scripts_ref) skips a PR
+          # whose dependency maps and locked packages are unchanged (a Version PR bumps only
+          # `version`) and only warns on patch drift, so an Expo patch release turns nothing red.
           wd = os.path.normpath(e["WORKDIR"] or ".")
           pkg_path = os.path.join(wd, "package.json")
           if run and preset == "node" and e["EVENT"] == "pull_request" and os.path.exists(pkg_path):
@@ -265,8 +267,15 @@ jobs:
                       check=True, capture_output=True, text=True,
                   ).stdout.split()
                   if changed:
-                      slots.append({"slot": "expo-deps", "cmd": "npx --no-install expo install --check",
-                                    "install": install})
+                      q = shlex.quote
+                      cmd = (
+                          'd="$(mktemp -d "$RUNNER_TEMP/arami-github.XXXXXX")"'
+                          ' && git init -q "$d"'
+                          f' && git -C "$d" fetch -q --depth 1 https://github.com/arami-works/.github {q(e["SCRIPTS_REF"])}'
+                          ' && git -C "$d" checkout -q FETCH_HEAD'
+                          f' && python3 "$d/scripts/expo_deps.py" check --base {q(e["BASE_SHA"])}'
+                      )
+                      slots.append({"slot": "expo-deps", "cmd": cmd, "install": install})
           print("slots:", [s["slot"] for s in slots])
           with open(e["GITHUB_OUTPUT"], "a") as out:
               out.write(f"slots={json.dumps(slots)}\n")

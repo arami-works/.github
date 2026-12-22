@@ -1,5 +1,11 @@
 # .github
 
+## 2.28.0
+
+### Minor Changes
+
+- [#414](https://github.com/arami-works/.github/pull/414) [`8b8819c`](https://github.com/arami-works/.github/commit/8b8819cd0bc7f8c44a954ac73a1b067820fb0e4e) Thanks [@cheunjm](https://github.com/cheunjm)! - `changeset / check` now fails a Version PR when a package it would publish to npmjs.org has never been published there (npm trusted publishing cannot create a package).
+
 ## 2.27.1
 
 ### Patch Changes

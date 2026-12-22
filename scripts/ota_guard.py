@@ -13,7 +13,7 @@ ota_guard.py base-tag --version X.Y.Z
     Empty for X.Y.0 (a store release) or when no such tag exists.
 ota_guard.py compare BASE.json HEAD.json [--hint TEXT]
     Exits 1 when the two fingerprints differ, listing the native sources that changed.
-    Sources in IGNORED never fail it (INF-2534).
+    Sources in IGNORED (INF-2534) or under IGNORED_PREFIXES (INF-2592) never fail it.
 """
 
 from __future__ import annotations
@@ -30,6 +30,14 @@ LEVEL = {v: k for k, v in RANK.items()}
 # Expo hashes package.json `scripts` when the android/ios scripts call `expo run:*`. npm scripts
 # never ship in the binary, so renaming one must not ask for a store release (INF-2534).
 IGNORED = frozenset({"packageJson:scripts"})
+# app.config.ts loads @aramiworks/expo-config's compiled code, so Expo hashes it. What that code
+# does to the native build is the resolved config, hashed as `expoConfig`; its config plugins stay
+# hashed too. A change to the code alone is not native (INF-2592 D5).
+IGNORED_PREFIXES = ("node_modules/@aramiworks/expo-config/build/",)
+
+
+def ignored(key: str) -> bool:
+    return key in IGNORED or key.startswith(IGNORED_PREFIXES)
 
 
 def changeset_level(name: str, texts: list[str]) -> str:
@@ -85,7 +93,7 @@ def changed_sources(base: dict, head: dict) -> list[str]:
 def compare(base: dict, head: dict) -> tuple[bool, list[str]]:
     if base.get("hash") == head.get("hash"):
         return True, []
-    changed = [k for k in changed_sources(base, head) if k not in IGNORED]
+    changed = [k for k in changed_sources(base, head) if not ignored(k)]
     return not changed, changed
 
 
@@ -126,9 +134,9 @@ def main(argv: list[str]) -> int:
     head = json.loads(Path(args.head).read_text())
     same, changed = compare(base, head)
     if same:
-        ignored = [k for k in changed_sources(base, head) if k in IGNORED]
+        skipped = [k for k in changed_sources(base, head) if ignored(k)]
         print(f"native fingerprint unchanged ({head.get('hash')})")
-        for key in ignored:
+        for key in skipped:
             print(f"  ignored: {key} (not part of the native build)")
         return 0
     print(f"native fingerprint changed: {base.get('hash')} -> {head.get('hash')}")

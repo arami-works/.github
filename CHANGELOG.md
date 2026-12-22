@@ -1,5 +1,11 @@
 # .github
 
+## 2.27.1
+
+### Patch Changes
+
+- [#410](https://github.com/arami-works/.github/pull/410) [`d9e0888`](https://github.com/arami-works/.github/commit/d9e088814c0753e7c4e982833d909f4cc969c540) Thanks [@cheunjm](https://github.com/cheunjm)! - `ota / fingerprint` no longer fails on a change to `@aramiworks/expo-config`'s compiled code alone; the resolved Expo config and its plugins still count.
+
 ## 2.27.0
 
 ### Minor Changes

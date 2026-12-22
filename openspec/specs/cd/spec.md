@@ -210,3 +210,29 @@ After each `eas submit` on master, the app job SHALL fill the store's "What's ne
 #### Scenario: Store API fails
 - **WHEN** a store call fails
 - **THEN** the step warns, the summary says to fill "What's new" by hand, and the platform does not fail
+
+### Requirement: Each platform waits only on its own build
+`cd.yml` SHALL run `build / ios` and `build / android` as separate jobs, not legs of one matrix job, and `e2e / <platform>` and `app / <platform>` SHALL need only that platform's build job (INF-2559).
+
+#### Scenario: One build finishes first
+- **WHEN** `build / android` finishes while `build / ios` is still running
+- **THEN** `e2e / android` starts at once, without waiting for `build / ios`
+
+#### Scenario: One platform ticked
+- **WHEN** the develop button runs with only ios ticked
+- **THEN** `build / android`, `e2e / android` and `app / android` are skipped and the iOS jobs run as before
+
+### Requirement: Develop never deploys older code
+On develop, `plan` SHALL skip every target, with a green run and a `Nothing deployed` warning, when the newest develop deploy other than this run is of a commit ahead of this run's commit (INF-2581). A dry run SHALL only warn, and an error reading the deploys SHALL only warn.
+
+#### Scenario: Run queued behind a newer deploy
+- **WHEN** a Develop run on commit A starts after a Develop run on B, a descendant of A, deployed
+- **THEN** `plan` warns `Nothing deployed` and no target runs
+
+#### Scenario: Redeploy the same commit
+- **WHEN** a Develop run starts on the commit of the last develop deploy
+- **THEN** it deploys as usual
+
+#### Scenario: Caller without actions read
+- **WHEN** the caller's `cd` job grants only `contents: read`
+- **THEN** `plan` warns that the develop order was not checked and the run deploys

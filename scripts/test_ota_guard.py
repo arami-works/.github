@@ -123,6 +123,23 @@ class CompareTest(unittest.TestCase):
         b = fingerprint("bbb", **{"app.json": "2", "packageJson:scripts": "2"})
         self.assertEqual(ota_guard.compare(a, b), (False, ["app.json"]))
 
+    def test_expo_config_code_alone_passes(self):
+        # app.config.ts loads @aramiworks/expo-config's build/; the resolved config is hashed as
+        # expoConfig, so a code change with no effect on it is not native (INF-2592 D5).
+        lib = "node_modules/@aramiworks/expo-config/build/app-env.js"
+        a = fingerprint("aaa", **{"expoConfig": "1", lib: "1", "gone/build/x.js": "1"})
+        b = fingerprint("bbb", **{"expoConfig": "1", lib: "2", "gone/build/x.js": "1"})
+        self.assertEqual(ota_guard.compare(a, b), (True, []))
+        c = fingerprint("ccc", **{"expoConfig": "1", "gone/build/x.js": "1"})
+        self.assertEqual(ota_guard.compare(a, c), (True, []))
+
+    def test_expo_config_plugins_and_resolved_config_still_count(self):
+        lib = "node_modules/@aramiworks/expo-config/build/app-env.js"
+        plugin = "node_modules/@aramiworks/expo-config/plugins/gradle-memory/index.js"
+        a = fingerprint("aaa", **{"expoConfig": "1", lib: "1", plugin: "1"})
+        b = fingerprint("bbb", **{"expoConfig": "2", lib: "2", plugin: "2"})
+        self.assertEqual(ota_guard.compare(a, b), (False, ["expoConfig", plugin]))
+
     def test_cli_says_scripts_were_ignored(self):
         r = self._cli(
             fingerprint("aaa", **{"packageJson:scripts": "1"}),

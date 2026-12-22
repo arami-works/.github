@@ -716,25 +716,24 @@ jobs:
   # One build job per platform, `build / ios` and `build / android` (INF-2444, INF-2455), each
   # on its own Studio runner. It builds and uploads every binary; nothing is published until
   # that platform's e2e passed (`app / <platform>` below).
-  build:
-    name: build / ${{ matrix.platform }}
+  # INF-2559: one job per platform, not a matrix. A job that needs a matrix job starts only
+  # when every leg has finished, so `e2e / android` used to wait for the iOS build (16 min
+  # in starlog). The two jobs share their steps through the &build_steps anchor.
+  build_ios:
+    name: build / ios
     needs: [plan, backend]
-    if: ${{ !failure() && !cancelled() && inputs.app && needs.plan.outputs.environment != '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON(needs.plan.outputs.app_platforms) }}
-    runs-on: ${{ matrix.platform == 'ios' && (inputs.build_runner_ios || inputs.eas_runner || 'mac-studio-build-ios') || (inputs.build_runner_android || inputs.eas_runner || 'mac-studio-build-android') }}
+    if: ${{ !failure() && !cancelled() && inputs.app && needs.plan.outputs.environment != '' && contains(fromJSON(needs.plan.outputs.app_platforms), 'ios') }}
+    runs-on: ${{ inputs.build_runner_ios || inputs.eas_runner || 'mac-studio-build-ios' }}
     timeout-minutes: 180
     environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLATFORM: ios
     outputs:
-      # Each leg sets only its own key, so e2e and publish for one platform wait on that build alone.
-      built_android: ${{ steps.built.outputs.built_android }}
-      built_ios: ${{ steps.built.outputs.built_ios }}
+      built: ${{ steps.built.outputs.built }}
     defaults:
       run:
         working-directory: ${{ inputs.working_directory }}
-    steps:
+    steps: &build_steps
       # The real build and the e2e build come from this one checkout: eas.json is a
       # fingerprint source (D44).
       - uses: actions/checkout@v7
@@ -956,11 +955,11 @@ jobs:
           FIREBASE_APP_ID_IOS: ${{ vars.FIREBASE_APP_ID_IOS }}
           ENVIRONMENT: ${{ needs.plan.outputs.environment }}
           MESSAGE: ${{ needs.plan.outputs.message }}
-          PLATFORMS: ${{ matrix.platform }}
+          PLATFORMS: ${{ env.PLATFORM }}
           APP: ${{ inputs.app }}
           E2E: ${{ needs.plan.outputs.e2e }}
           # D7: only this job's platform; the other platform's e2e build is its own job's.
-          E2E_PLATFORMS: ${{ matrix.platform }}
+          E2E_PLATFORMS: ${{ env.PLATFORM }}
           STORE_SUBMIT: ${{ inputs.store_submit }}
           FIREBASE_GROUPS: ${{ inputs.firebase_groups }}
           SIDELOAD_APK: ${{ inputs.sideload_apk }}
@@ -996,7 +995,7 @@ jobs:
       # so a blip does not fail a finished build and force a ~40 min rebuild.
       - name: Upload Android test build
         id: e2e_upload_android
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'android'
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && env.PLATFORM == 'android'
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1024,7 +1023,7 @@ jobs:
       # fails, naming the profile, when the app has no installable IPA (D8).
       - name: Upload iOS device build
         id: e2e_upload_ios_device
-        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && matrix.platform == 'ios'
+        if: needs.plan.outputs.e2e == 'true' && !inputs.dry_run && env.PLATFORM == 'ios'
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1054,7 +1053,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: cd-app-${{ needs.plan.outputs.environment }}-${{ matrix.platform }}
+          name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
           path: |
             ${{ runner.temp }}/cd-out/
             !${{ runner.temp }}/cd-out/*/e2e/**
@@ -1072,7 +1071,7 @@ jobs:
         if: steps.builds_upload.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
-          name: cd-app-${{ needs.plan.outputs.environment }}-${{ matrix.platform }}
+          name: cd-app-${{ needs.plan.outputs.environment }}-${{ env.PLATFORM }}
           path: |
             ${{ runner.temp }}/cd-out/
             !${{ runner.temp }}/cd-out/*/e2e/**
@@ -1085,15 +1084,32 @@ jobs:
 
       - name: Built
         id: built
-        run: echo "built_${{ matrix.platform }}=true" >> "$GITHUB_OUTPUT"
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
+
+  build_android:
+    name: build / android
+    needs: [plan, backend]
+    if: ${{ !failure() && !cancelled() && inputs.app && needs.plan.outputs.environment != '' && contains(fromJSON(needs.plan.outputs.app_platforms), 'android') }}
+    runs-on: ${{ inputs.build_runner_android || inputs.eas_runner || 'mac-studio-build-android' }}
+    timeout-minutes: 180
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLATFORM: android
+    outputs:
+      built: ${{ steps.built.outputs.built }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps: *build_steps
+
   # INF-2455: `app / ios` and `app / android` publish this run's builds (OTA, Firebase, store
   # submit) only after that platform's e2e passed, or with skip_e2e; each waits on its own
   # build and e2e alone, on its own Studio publish runner. The production gate counts the job
   # as a deploy only when its Deployed step succeeded (INF-2151 D10), so the name stays `app`.
   app_ios:
     name: app / ios
-    needs: [plan, build, e2e_ios]
-    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build.outputs.built_ios == 'true' && (needs.e2e_ios.result == 'success' || (needs.e2e_ios.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
+    needs: [plan, build_ios, e2e_ios]
+    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build_ios.outputs.built == 'true' && (needs.e2e_ios.result == 'success' || (needs.e2e_ios.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
     runs-on: ${{ inputs.publish_runner_ios || inputs.eas_runner || 'mac-studio-publish-ios' }}
     timeout-minutes: 60
     environment: ${{ needs.plan.outputs.environment }}
@@ -1273,8 +1289,8 @@ jobs:
 
   app_android:
     name: app / android
-    needs: [plan, build, e2e_android]
-    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build.outputs.built_android == 'true' && (needs.e2e_android.result == 'success' || (needs.e2e_android.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
+    needs: [plan, build_android, e2e_android]
+    if: ${{ !cancelled() && inputs.app && needs.plan.outputs.environment != '' && needs.build_android.outputs.built == 'true' && (needs.e2e_android.result == 'success' || (needs.e2e_android.result == 'skipped' && (inputs.skip_e2e || inputs.dry_run))) }}
     runs-on: ${{ inputs.publish_runner_android || inputs.eas_runner || 'mac-studio-publish-android' }}
     timeout-minutes: 60
     environment: ${{ needs.plan.outputs.environment }}
@@ -1516,8 +1532,8 @@ jobs:
   # waits only on its own build or deploy (INF-2444).
   e2e_android:
     name: e2e
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build.outputs.built_android == 'true' }}
+    needs: [plan, build_android]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build_android.outputs.built == 'true' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:
@@ -1532,8 +1548,8 @@ jobs:
 
   e2e_ios:
     name: e2e
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build.outputs.built_ios == 'true' }}
+    needs: [plan, build_ios]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' && !inputs.dry_run && needs.plan.outputs.environment != '' && needs.build_ios.outputs.built == 'true' }}
     uses: arami-works/.github/.github/workflows/e2e-maestro.yml@v2
     secrets: inherit
     with:

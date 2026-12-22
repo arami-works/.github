@@ -16,3 +16,5 @@ jobs:
       # This repo checks itself with the scripts the PR carries: v2 lags until its own Version PR
       # merges, so a new script would be missing on that very PR (INF-2601).
       scripts_ref: ${{ github.event.pull_request.head.sha }}
+      # PR-supplied scripts run here, and this repo is public: keep them off self-hosted runners.
+      runner: ubuntu-latest

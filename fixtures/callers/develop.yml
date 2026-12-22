@@ -54,6 +54,7 @@ jobs:
     uses: arami-works/.github/.github/workflows/cd.yml@v2
     permissions:
       contents: read
+      actions: read # the gate reads the last develop deploy, so older code never replaces it
     secrets: inherit
     with:
       environment: develop

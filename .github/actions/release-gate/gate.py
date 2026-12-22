@@ -15,6 +15,13 @@ Every failure message ends in `press the release button first`. Exit 2 means dev
 not deployed this code yet (no deploy, code differs, no green e2e); exit 1 is a real error
 (not on main, deploys unverifiable). cd.yml turns exit 2 into a skipped, green release.
 
+  gate.py --develop --sha SHA   (INF-2581, run by a develop deploy's plan)
+
+Exit 2 when the newest develop deploy (any commit, this run excluded) is of a commit that is
+ahead of SHA: a queued run must not put older code over newer code. Any API error, a missing
+`actions: read` included, only warns and exits 0: develop is a test channel, and this check is
+a safety net, not a release gate.
+
 The SHA's own CI is not read: the release button runs CI and refuses to deploy a commit
 whose `ci / gate` is not green, so the tested commit passed CI, and the SHA may differ
 from it only in the files listed above.
@@ -147,6 +154,24 @@ class Deploys:
                 and r.get("head_branch") == branch
             ]
         return sorted(runs, key=lambda r: r.get("created_at", ""), reverse=True)
+
+    def recent_runs(self, limit=20):
+        """The newest develop-button runs on the default branch, any commit, newest first."""
+        branch = self.default_branch()
+        q = urllib.parse.urlencode(
+            {"event": "workflow_dispatch", "branch": branch, "per_page": limit}
+        )
+        runs = []
+        for f in self.workflow_files():
+            out = self._get(f"repos/{self.repo}/actions/workflows/{f}/runs?{q}")
+            runs += [
+                r
+                for r in out.get("workflow_runs", [])
+                if r.get("event") == "workflow_dispatch"
+                and run_path(r) in RELEASE_WORKFLOWS
+                and r.get("head_branch") == branch
+            ]
+        return sorted(runs, key=lambda r: r.get("created_at", ""), reverse=True)[:limit]
 
     def deployed(self, sha):
         return any(deployed(self.jobs(r.get("id"))) for r in self.runs(sha))
@@ -364,13 +389,54 @@ def check(sha, version, require_e2e, api=gh_api, cwd=".", repo=None):
     return 0
 
 
+def check_develop(sha, api=gh_api, repo=None, run_id=None):
+    """INF-2581: exit 2 when develop already has a deploy of a newer commit than sha."""
+    repo = repo or os.environ.get("GITHUB_REPOSITORY", "")
+    run_id = str(run_id if run_id is not None else os.environ.get("GITHUB_RUN_ID", ""))
+    deploys = Deploys(api, repo)
+    try:
+        last = None
+        for r in deploys.recent_runs():
+            if str(r.get("id")) == run_id:
+                continue
+            if deployed(deploys.jobs(r.get("id"))):
+                last = r.get("head_sha")
+                break
+        if not last or last == sha:
+            print(f"develop ok: no newer develop deploy than {sha[:7]}")
+            return 0
+        try:
+            status = api(f"repos/{repo}/compare/{sha}...{last}").get("status")
+        except Exception as e:
+            raise UnverifiedDeploys() from e
+    except UnverifiedDeploys:
+        print(
+            "::warning title=Develop order not checked::could not read this repo's develop "
+            "deploys (does develop.yml grant `actions: read`?); deploying anyway"
+        )
+        return 0
+    if status == "ahead":
+        print(
+            f"develop already has newer code: {last[:7]} is ahead of {sha[:7]}",
+            file=sys.stderr,
+        )
+        return NEEDS_DEVELOP
+    print(f"develop ok: the last develop deploy {last[:7]} is not ahead of {sha[:7]} ({status})")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sha", required=True)
     p.add_argument("--tag", default="", help="accepted and ignored")
-    p.add_argument("--version", required=True)
+    p.add_argument("--version", default="")
     p.add_argument("--require-e2e", action="store_true")
+    p.add_argument("--develop", action="store_true", help="INF-2581: refuse older code on develop")
     a = p.parse_args()
+    if a.develop:
+        return check_develop(a.sha)
+    if not a.version:
+        p.error("--version is required without --develop")
     return check(a.sha, a.version, a.require_e2e)
 
 

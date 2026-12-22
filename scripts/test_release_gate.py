@@ -148,15 +148,32 @@ class ReleaseGateTest(unittest.TestCase):
         )
         if m:
             q = urllib.parse.parse_qs(m.group(1))
-            sha = q["head_sha"][0]
             assert q["event"] == ["workflow_dispatch"] and q["branch"] == [
                 self.default_branch
             ], q
+            if "head_sha" not in q:
+                return {"workflow_runs": list(self.runs)}
+            sha = q["head_sha"][0]
             return {
                 "workflow_runs": [
                     r for r in self.runs if r["head_sha"] == sha or self.loose_runs
                 ]
             }
+        m = re.fullmatch(r"repos/o/r/compare/([0-9a-f]+)\.\.\.([0-9a-f]+)", path)
+        if m:
+            if self.api_error:
+                raise RuntimeError("HTTP 500")
+            base, head = m.groups()
+            if base == head:
+                return {"status": "identical"}
+            anc = lambda a, b: subprocess.run(
+                ["git", "-C", self.repo, "merge-base", "--is-ancestor", a, b], check=False
+            ).returncode == 0
+            if anc(base, head):
+                return {"status": "ahead"}
+            if anc(head, base):
+                return {"status": "behind"}
+            return {"status": "diverged"}
         m = re.fullmatch(r"repos/o/r/actions/runs/([0-9]+)/jobs\?(.*)", path)
         if m:
             assert "filter=latest" in m.group(2), path
@@ -177,6 +194,62 @@ class ReleaseGateTest(unittest.TestCase):
                 repo="o/r",
             )
         return code, err.getvalue()
+
+    def run_develop(self, sha, run_id="999"):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = gate.check_develop(sha, self.api, repo="o/r", run_id=run_id)
+        return code, out.getvalue() + err.getvalue()
+
+    def newer_commit(self):
+        self.write("src.js", "newer\n")
+        self.commit("newer")
+        return self.sha()
+
+    # INF-2581: a queued develop run must not deploy older code than the last develop deploy.
+    def test_develop_older_than_last_deploy_is_skipped(self):
+        newer = self.newer_commit()
+        self.deploy(newer, created_at="2026-01-02T00:00:00Z")
+        code, out = self.run_develop(self.dev_sha)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"develop already has newer code: {newer[:7]} is ahead of {self.dev_sha[:7]}", out)
+
+    def test_develop_same_commit_redeploys(self):
+        self.assertEqual(self.run_develop(self.dev_sha)[0], 0)
+
+    def test_develop_newer_commit_deploys(self):
+        newer = self.newer_commit()
+        code, out = self.run_develop(newer)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"the last develop deploy {self.dev_sha[:7]} is not ahead", out)
+
+    def test_develop_failed_newer_deploy_does_not_count(self):
+        newer = self.newer_commit()
+        self.deploy(newer, state="failure", created_at="2026-01-02T00:00:00Z")
+        code, out = self.run_develop(self.dev_sha)
+        self.assertEqual(code, 0, out)
+
+    def test_develop_own_run_is_ignored(self):
+        newer = self.newer_commit()
+        rid = self.deploy(newer, created_at="2026-01-02T00:00:00Z")
+        code, out = self.run_develop(self.dev_sha, run_id=str(rid))
+        self.assertEqual(code, 0, out)
+
+    def test_develop_diverged_commit_deploys(self):
+        main_tip = self.newer_commit()
+        self.deploy(main_tip, created_at="2026-01-02T00:00:00Z")
+        self.git("checkout", "-q", "-b", "side", self.dev_sha)
+        self.write("other.js", "side\n")
+        self.commit("side")
+        code, out = self.run_develop(self.sha())
+        self.assertEqual(code, 0, out)
+
+    def test_develop_api_error_warns_and_deploys(self):
+        self.api_error = True
+        code, out = self.run_develop(self.dev_sha)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Develop order not checked", out)
 
     def e2e(self, state="success", created_at="2026-01-02T00:00:00Z", sha=None):
         self.deploy(sha or self.dev_sha, state, created_at, job="e2e-status")

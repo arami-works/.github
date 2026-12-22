@@ -62,8 +62,9 @@ name: CD
 #            FIREBASE_APP_ID_ANDROID (or FIREBASE_APP_ID), FIREBASE_APP_ID_IOS,
 #            APPLE_TEAM_ID, APPLE_TEAM_TYPE (optional, for EAS-managed iOS signing)
 #
-# No `permissions:` here; callers grant contents: read (and actions: read on the production
-# button, where the master gate reads the develop runs' jobs and the latest tag).
+# No `permissions:` here; callers grant contents: read and actions: read (the production
+# button's master gate reads the develop runs' jobs and the latest tag; the develop button's
+# gate reads the last develop deploy, INF-2581, and only warns without it).
 
 on:
   workflow_call:
@@ -449,9 +450,12 @@ jobs:
       # run runs it too: it only reads. Exit 2 means "press Develop on this code first"
       # (INF-2263): plan passes with a warning and blanks `environment`, so every target is
       # skipped and the run is green, not a failure email. Any other non-zero exit fails plan.
-      - name: Master gate
+      # INF-2581: on develop the same step refuses older code: exit 2 when the last develop
+      # deploy is of a newer commit (a run queued behind it), the same green, skip-everything
+      # outcome; a dry run only warns, and an unreadable API only warns (gate.py --develop).
+      - name: Release gate
         id: gate
-        if: steps.validate.outputs.environment == 'master'
+        if: steps.validate.outputs.environment == 'master' || steps.validate.outputs.environment == 'develop'
         continue-on-error: ${{ inputs.expect_failure != '' && inputs.dry_run }}
         working-directory: ${{ inputs.working_directory }}
         env:
@@ -459,7 +463,31 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           SHA: ${{ steps.version.outputs.sha }}
           VERSION: ${{ steps.version.outputs.version }}
+          ENVIRONMENT: ${{ steps.validate.outputs.environment }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
+          if [ "$ENVIRONMENT" = "develop" ]; then
+            set +e
+            python3 "$CD_SCRIPTS/../.github/actions/release-gate/gate.py" --develop --sha "$SHA" 2>&1 | tee -a "$RUNNER_TEMP/cd-guard.log"
+            code=${PIPESTATUS[0]}
+            set -e
+            if [ "$code" -eq 2 ]; then
+              reason=$(tail -n 1 "$RUNNER_TEMP/cd-guard.log")
+              if [ "$DRY_RUN" = "true" ]; then
+                echo "::warning title=Older than develop::$reason (a real run would deploy nothing)"
+                exit 0
+              fi
+              echo "blocked=true" >> "$GITHUB_OUTPUT"
+              echo "::warning title=Nothing deployed::$reason"
+              {
+                echo "### Nothing deployed"
+                echo "$reason, so this run would put older code on develop. Press **Develop** on main's newest commit instead."
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            exit "$code"
+          fi
           # INF-2455: a release always needs a green develop e2e on the tested commit, so a
           # develop deploy made with skip_e2e can never be released.
           args=(--sha "$SHA" --version "$VERSION" --require-e2e)

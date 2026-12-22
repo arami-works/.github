@@ -2,7 +2,10 @@ name: Changeset
 
 # Fails a PR that does not add a changeset. Every PR (and every stack layer)
 # needs its own `.changeset/*.md`; docs/CI-only PRs add an empty one
-# (`npx changeset add --empty`). The Version Packages PR and `dependabot/*` and `openwiki/*` PRs are exempt.
+# (`npx changeset add --empty`). `dependabot/*` and `openwiki/*` PRs are exempt. The Version
+# Packages PR (`changeset-release/*`) consumes changesets instead, so it runs only the publish
+# check: every package `changeset publish` may send to npmjs.org must already exist there, since
+# npm trusted publishing cannot create a package (INF-2601).
 #
 # Callers run it as job `changeset` in their `PR` workflow (fixtures/callers/pr.yml), so
 # the required check is `changeset / check` (shown as `PR / changeset / check`). Contract
@@ -22,7 +25,7 @@ on:
         type: string
         default: "3.0.3"
       scripts_ref:
-        description: "Ref of arami-works/.github to fetch scripts/store_notes.py from (the self-test passes the PR head)"
+        description: "Ref of arami-works/.github to fetch scripts/store_notes.py and scripts/publish_check.py from (the self-test passes the PR head)"
         required: false
         type: string
         default: "v2"
@@ -32,9 +35,8 @@ permissions:
 
 jobs:
   check:
-    # The Version Packages PR consumes changesets instead of adding them, and
-    # Dependabot cannot write one (INF-1821).
-    if: ${{ !startsWith(github.head_ref, 'changeset-release/') && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'openwiki/') }}
+    # Dependabot cannot write a changeset (INF-1821).
+    if: ${{ !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'openwiki/') }}
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout
@@ -42,7 +44,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      # INF-2601: trusted publishing (OIDC) cannot create a package, so a new one fails only after
+      # this PR merges. Fail here instead, naming it.
+      - name: Check packages exist on npm
+        if: ${{ startsWith(github.head_ref, 'changeset-release/') }}
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts_ref }}
+        run: |
+          dir="$RUNNER_TEMP/aramiworks-github"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          python3 "$dir/scripts/publish_check.py"
+
       - name: Require a new changeset file
+        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
@@ -63,11 +80,13 @@ jobs:
           echo "$added"
 
       - name: Setup Node
+        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
         uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: Validate changesets
+        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
         env:
           BASE_REF: ${{ github.base_ref }}
           CHANGESETS_VERSION: ${{ inputs.changesets-version }}
@@ -79,6 +98,7 @@ jobs:
       # INF-2538: store-en/store-ko lines become the stores' "What's new", so they come in
       # pairs, after the summary, at most 500 characters each.
       - name: Check store notes
+        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
         env:
           BASE_REF: ${{ github.base_ref }}
           SCRIPTS_REF: ${{ inputs.scripts_ref }}

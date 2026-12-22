@@ -1,5 +1,11 @@
 # .github
 
+## 2.26.1
+
+### Patch Changes
+
+- [#405](https://github.com/arami-works/.github/pull/405) [`0875052`](https://github.com/arami-works/.github/commit/08750526cb3741d271726ddb8a9f04054a8fcbd6) Thanks [@cheunjm](https://github.com/cheunjm)! - cd.yml: `build / ios` and `build / android` are separate jobs, not a matrix, so each platform's e2e starts as soon as its own build finishes instead of waiting for the other platform's build (INF-2559).
+
 ## 2.26.0
 
 ### Minor Changes

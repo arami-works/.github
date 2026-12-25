@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change inf-2614-dependabot-automerge. Update Purpose after archive.
+Dependabot PRs merge themselves once every check the ruleset requires has passed, so bumps of shared packages and actions no longer sit green and unmerged. The apps auto-merge every update; `.github` leaves major updates for a person (INF-2614).
 
 ## Requirements
 

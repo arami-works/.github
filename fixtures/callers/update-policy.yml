@@ -45,6 +45,6 @@ jobs:
       audience: ${{ inputs.audience }}
       app_store_country: ${{ inputs.app_store_country }}
       environment: ${{ inputs.environment }}
-      firebase_project: "135970196470"
+      firebase_project: "682879564238"
       bundle_id: so.arami.starlog.app
       android_package: so.arami.starlog.app

@@ -38,9 +38,14 @@ on:
 
 jobs:
   merge:
-    if: ${{ inputs.update_type != '' || github.event.pull_request.user.login == 'dependabot[bot]' }}
+    if: ${{ inputs.update_type != '' || (github.event.pull_request.user.login == 'dependabot[bot]' && github.event.action != 'closed') }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
+    # One decision per PR at a time, the newest head winning, so an older run cannot turn
+    # auto-merge back on after a newer one turned it off. Self-tests use their own groups.
+    concurrency:
+      group: dependabot-automerge-${{ github.repository }}-${{ inputs.update_type != '' && format('test-{0}-{1}', inputs.update_type, inputs.majors) || github.event.pull_request.number }}
+      cancel-in-progress: true
     # No permissions here: a called job cannot exceed its caller's, so the caller's
     # `automerge` job grants contents and pull-requests write, and self-tests keep read.
     steps:
@@ -80,9 +85,25 @@ jobs:
             exit 1
           fi
 
+      # Tied to the head this run judged: a later push (Dependabot rewriting the PR into a
+      # major) gets its own decision, and the merge never lands a commit nobody judged.
       - name: Turn on auto-merge
         if: ${{ inputs.update_type == '' && steps.decide.outputs.decision == 'merge' }}
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
+
+      # A PR an earlier run turned auto-merge on for may now wait (a grouped PR grew a
+      # major): turn it off, or it would merge on the earlier decision.
+      - name: Turn off auto-merge
+        if: ${{ inputs.update_type == '' && steps.decide.outputs.decision == 'wait' }}
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest -q '.autoMergeRequest != null')" = "true" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+            echo "Auto-merge turned off: this head waits for a person"
+          fi

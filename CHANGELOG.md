@@ -1,5 +1,11 @@
 # .github
 
+## 2.29.0
+
+### Minor Changes
+
+- [#418](https://github.com/arami-works/.github/pull/418) [`2344552`](https://github.com/arami-works/.github/commit/2344552d0934e90c1af31b2e91d12e565c491043) Thanks [@cheunjm](https://github.com/cheunjm)! - Add `dependabot-automerge.yml`: turns on auto-merge for Dependabot PRs, so they merge once the required checks pass; `majors: false` makes major updates wait (INF-2614).
+
 ## 2.28.0
 
 ### Minor Changes

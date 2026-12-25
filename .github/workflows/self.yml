@@ -58,6 +58,32 @@ jobs:
       title: "Update stuff"
       expect_failure: true
 
+  # This repo's own Dependabot PRs (INF-2614 D1): patch and minor auto-merge, majors wait,
+  # since an action major can break the deploy and phone paths self.yml only dry-runs.
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/dependabot-automerge.yml
+    with:
+      majors: false
+
+  # The decision, without merging: update_type replaces the PR's metadata.
+  automerge-decide:
+    strategy:
+      matrix:
+        case:
+          - { type: version-update:semver-minor, majors: false, expect: merge }
+          - { type: version-update:semver-major, majors: false, expect: wait }
+          - { type: unknown, majors: false, expect: wait }
+          - { type: version-update:semver-major, majors: true, expect: merge }
+    uses: ./.github/workflows/dependabot-automerge.yml
+    with:
+      update_type: ${{ matrix.case.type }}
+      majors: ${{ matrix.case.majors }}
+      expect: ${{ matrix.case.expect }}
+
   python:
     uses: ./.github/workflows/ci.yml
     with:

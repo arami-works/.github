@@ -1,0 +1,88 @@
+# Dependabot auto-merge (INF-2614): on a Dependabot PR, turns on GitHub auto-merge (squash),
+# so the PR merges once every check the ruleset requires has passed. It never merges past a
+# failing or pending check, and it never checks out or runs the PR's code.
+#
+# Callers run it as job `automerge` in their `PR` workflow, granting `contents: write` and
+# `pull-requests: write` on that job only. Dependabot-triggered runs get a read-only
+# GITHUB_TOKEN unless the job asks for more, and no Actions secrets (D3).
+#
+# `majors` (default true, the apps, D1): every update merges. `.github` passes false, since
+# its CI only dry-runs the deploy and phone paths an action major can break; a major then
+# waits for a person. The update type is fetch-metadata's highest semver change in the PR
+# (a grouped PR counts as its biggest bump); an unknown type merges only when `majors` is on.
+name: Dependabot auto-merge
+
+on:
+  workflow_call:
+    inputs:
+      majors:
+        description: "Auto-merge major updates too (false: majors wait for a person)"
+        required: false
+        type: boolean
+        default: true
+      update_type:
+        description: "Self-test only: decide for this update type instead of the PR's, and never merge."
+        required: false
+        type: string
+        default: ""
+      expect:
+        description: "Self-test only: the decision update_type must give (merge or wait)."
+        required: false
+        type: string
+        default: ""
+      runner:
+        description: "runs-on label"
+        required: false
+        type: string
+        default: ubuntu-latest
+
+jobs:
+  merge:
+    if: ${{ inputs.update_type != '' || github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    # No permissions here: a called job cannot exceed its caller's, so the caller's
+    # `automerge` job grants contents and pull-requests write, and self-tests keep read.
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        if: ${{ inputs.update_type == '' }}
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+
+      - name: Decide
+        id: decide
+        env:
+          UPDATE_TYPE: ${{ inputs.update_type != '' && inputs.update_type || steps.metadata.outputs.update-type }}
+          DEPENDENCIES: ${{ steps.metadata.outputs.dependency-names }}
+          MAJORS: ${{ inputs.majors }}
+          EXPECT: ${{ inputs.expect }}
+        run: |
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) decision=merge ;;
+            *) if [ "$MAJORS" = "true" ]; then decision=merge; else decision=wait; fi ;;
+          esac
+          echo "decision=$decision" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Dependabot auto-merge"
+            echo "- Update: \`${UPDATE_TYPE:-unknown}\` ${DEPENDENCIES:+(${DEPENDENCIES})}"
+            echo "- Majors auto-merge: $MAJORS"
+            if [ "$decision" = merge ]; then
+              echo "- Auto-merge on: merges once the required checks pass"
+            else
+              echo "- Waiting for a person: a major update (or an unknown type) with \`majors: false\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$UPDATE_TYPE -> $decision"
+          if [ -n "$EXPECT" ] && [ "$EXPECT" != "$decision" ]; then
+            echo "::error::expected $EXPECT for $UPDATE_TYPE (majors=$MAJORS), got $decision"
+            exit 1
+          fi
+
+      - name: Turn on auto-merge
+        if: ${{ inputs.update_type == '' && steps.decide.outputs.decision == 'merge' }}
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge --auto --squash "$PR_URL"

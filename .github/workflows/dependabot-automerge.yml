@@ -49,6 +49,21 @@ jobs:
     # No permissions here: a called job cannot exceed its caller's, so the caller's
     # `automerge` job grants contents and pull-requests write, and self-tests keep read.
     steps:
+      # Fail closed: an earlier run may have turned auto-merge on for an older head. Turn it
+      # off before deciding, so a run that fails, is cancelled or decides `wait` leaves it off;
+      # only a `merge` decision for this head turns it back on.
+      - name: Turn off earlier auto-merge
+        if: ${{ inputs.update_type == '' }}
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          on=$(gh pr view "$PR_URL" --json autoMergeRequest -q '.autoMergeRequest != null')
+          if [ "$on" = "true" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+            echo "Turned off auto-merge an earlier run set"
+          fi
+
       - name: Dependabot metadata
         id: metadata
         if: ${{ inputs.update_type == '' }}
@@ -94,16 +109,3 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
         run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
-
-      # A PR an earlier run turned auto-merge on for may now wait (a grouped PR grew a
-      # major): turn it off, or it would merge on the earlier decision.
-      - name: Turn off auto-merge
-        if: ${{ inputs.update_type == '' && steps.decide.outputs.decision == 'wait' }}
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest -q '.autoMergeRequest != null')" = "true" ]; then
-            gh pr merge --disable-auto "$PR_URL"
-            echo "Auto-merge turned off: this head waits for a person"
-          fi

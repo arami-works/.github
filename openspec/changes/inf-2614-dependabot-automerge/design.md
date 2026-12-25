@@ -27,3 +27,9 @@ Dependabot-triggered `pull_request` runs get a read-only `GITHUB_TOKEN` unless t
 ### D5: Two `.github` PRs, caller after the release
 - **Choice:** the reusable workflow ships in a `v2` release first; the `pr.yml` template changes in a second PR. `callers-sync` opens the app PRs as soon as the template merges, and an app `pr.yml` naming a workflow `@v2` does not have yet fails to start, blocking every PR there.
 - Proposed by: ai · Chosen by: ai · Impact: med
+
+### D6: Each run revokes first, then decides for its own head
+- **Problem:** Dependabot can rewrite an open PR (a grouped PR grows a major). Auto-merge turned on for the earlier head would merge the new one on the old decision, and a run that fails or is cancelled before deciding would leave it on (security review of #418).
+- **Choice:** every run on a real PR first turns auto-merge off if it is on (the step fails if it cannot read or change it), then turns it back on only for a `merge` decision, tied to the judged head with `--match-head-commit`. One run per PR at a time, newest wins.
+- **Not done:** making `automerge / merge` a required check. It would close the seconds-long window between a push and the revoke, but the required checks take minutes to report on the new head, and adding a check to every ruleset is a wider change. Revisit if a Dependabot PR ever merges on a stale decision.
+- Proposed by: ai · Chosen by: ai · Impact: med · revisit

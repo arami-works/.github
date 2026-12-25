@@ -11,6 +11,7 @@
 #   ota         `ota / fingerprint`: a native change needs a minor changeset (INF-2475)
 #   changeset   `changeset / check`, a required check: keep the job id
 #   decisions   decision-log dispatch when a feat/ or fix/ PR merges (D4)
+#   automerge   Dependabot PRs: auto-merge once the required checks pass, majors included (INF-2614)
 #
 # Every check here is required: the repo's `extra_checks` list `e2e / check`, `db / supabase`,
 # `stories / vitest` and `ota / fingerprint`.
@@ -71,3 +72,12 @@ jobs:
     permissions: {}
     uses: arami-works/.github/.github/workflows/decision-dispatch.yml@v2
     secrets: inherit
+
+  # Dependabot PRs merge themselves once every required check passes (INF-2614 D1, D3).
+  # The only job here with write access; it never checks out the PR's code.
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.action != 'closed'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: arami-works/.github/.github/workflows/dependabot-automerge.yml@v2

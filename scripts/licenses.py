@@ -129,16 +129,38 @@ def installed(root: Path) -> Callable[[str], dict]:
     return read
 
 
+def packages(lock: dict) -> dict:
+    """The lockfile's `packages` map; any other shape fails closed, since an empty or unknown
+    format would otherwise pass with nothing checked."""
+    if lock.get("lockfileVersion") not in (2, 3):
+        raise Unreadable(
+            f"lockfileVersion {lock.get('lockfileVersion')!r} (need 2 or 3)"
+        )
+    found = lock.get("packages")
+    if not isinstance(found, dict) or "" not in found:
+        raise Unreadable("no `packages` map with a root entry")
+    return found
+
+
 def problems(lock: dict, read: Callable[[str], dict]) -> list[str]:
     found: list[str] = []
-    for path, entry in sorted((lock.get("packages") or {}).items()):
+    for path, entry in sorted(packages(lock).items()):
         if "node_modules/" not in path or entry.get("dev") or entry.get("link"):
             continue
-        name = entry.get("name") or path.rsplit("node_modules/", 1)[-1]
-        if name.startswith(EXEMPT):
+        installed_manifest = read(path)
+        # An npm alias installs another package under the path's name, so both must be ours.
+        names = {
+            path.rsplit("node_modules/", 1)[-1],
+            entry.get("name") or "",
+            installed_manifest.get("name") or "",
+        } - {""}
+        name = path.rsplit("node_modules/", 1)[-1]
+        if all(n.startswith(EXEMPT) for n in names):
             continue
-        version = entry.get("version", "?")
-        lic = declared(entry) or declared(read(path))
+        version = installed_manifest.get("version") or entry.get("version", "?")
+        # The installed package.json is what ships; the lockfile entry only covers packages not
+        # installed on this platform (other OSes' optional binaries).
+        lic = declared(installed_manifest) or declared(entry)
         if not lic:
             found.append(f"{name}@{version}: no licence")
             continue
@@ -156,15 +178,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check")
-    check.add_argument("--lockfile", default="package-lock.json")
+    check.add_argument(
+        "--lockfile",
+        help="default: npm-shrinkwrap.json if present, else package-lock.json",
+    )
     args = parser.parse_args(argv)
 
-    lockfile = Path(args.lockfile)
-    lock = json.loads(lockfile.read_text())
-    found = problems(lock, installed(lockfile.parent))
+    shrinkwrap = Path("npm-shrinkwrap.json")
+    lockfile = Path(
+        args.lockfile or (shrinkwrap if shrinkwrap.exists() else "package-lock.json")
+    )
+    try:
+        lock = json.loads(lockfile.read_text())
+        found = problems(lock, installed(lockfile.parent))
+    except (OSError, ValueError) as err:
+        print(f"::error::cannot check licences in {lockfile}: {err}")
+        return 1
     count = sum(
         1
-        for path, entry in (lock.get("packages") or {}).items()
+        for path, entry in packages(lock).items()
         if "node_modules/" in path and not entry.get("dev")
     )
     if found:

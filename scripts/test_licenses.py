@@ -125,6 +125,33 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(licenses.problems(tree, read), [])
 
 
+class HardeningTest(unittest.TestCase):
+    def test_an_alias_under_our_scope_is_not_exempt(self):
+        # "@aramiworks/x": "npm:gpl-pkg@1.0.0"
+        tree = lock(
+            **{
+                "node_modules/@aramiworks/x": {
+                    "name": "gpl-pkg",
+                    "version": "1.0.0",
+                    "license": "GPL-3.0-only",
+                }
+            }
+        )
+        self.assertEqual(
+            licenses.problems(tree, NOTHING), ["@aramiworks/x@1.0.0: GPL-3.0-only"]
+        )
+
+    def test_the_installed_package_wins_over_the_lockfile(self):
+        tree = lock(**{"node_modules/a": {"version": "1.0.0", "license": "MIT"}})
+        read = lambda path: {"name": "a", "version": "1.0.0", "license": "AGPL-3.0"}
+        self.assertEqual(licenses.problems(tree, read), ["a@1.0.0: AGPL-3.0"])
+
+    def test_an_unknown_lockfile_format_fails_closed(self):
+        for bad in [{"lockfileVersion": 1, "dependencies": {}}, {"lockfileVersion": 3}]:
+            with self.assertRaises(licenses.Unreadable):
+                licenses.problems(bad, NOTHING)
+
+
 class MainTest(unittest.TestCase):
     def write(self, tree, installed=None):
         root = Path(tempfile.mkdtemp())
@@ -144,6 +171,8 @@ class MainTest(unittest.TestCase):
             lock(**{"node_modules/x": {"version": "1", "license": "AGPL-3.0"}})
         )
         self.assertEqual(licenses.main(["check", "--lockfile", bad]), 1)
+        v1 = self.write({"lockfileVersion": 1, "dependencies": {}})
+        self.assertEqual(licenses.main(["check", "--lockfile", v1]), 1)
 
 
 if __name__ == "__main__":

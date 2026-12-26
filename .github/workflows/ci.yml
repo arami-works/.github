@@ -289,11 +289,13 @@ jobs:
           # INF-2631: a PR that changes the lockfile must bring in no production package under a
           # licence outside the allow-list in scripts/licenses.py (at scripts_ref). It runs after
           # the install, so a lockfile entry without a licence is read from node_modules.
-          lock_path = os.path.join(wd, "package-lock.json")
+          # npm installs from npm-shrinkwrap.json when there is one, so both count (licenses.py
+          # picks the same file).
+          locks = [os.path.join(wd, f) for f in ("npm-shrinkwrap.json", "package-lock.json")]
           if (run and preset == "node" and e["EVENT"] == "pull_request"
-                  and e["LICENSES"] == "true" and os.path.exists(lock_path)):
+                  and e["LICENSES"] == "true" and any(os.path.exists(f) for f in locks)):
               changed = subprocess.run(
-                  ["git", "diff", "--name-only", f"{e['BASE_SHA']}...HEAD", "--", lock_path],
+                  ["git", "diff", "--name-only", f"{e['BASE_SHA']}...HEAD", "--", *locks],
                   check=True, capture_output=True, text=True,
               ).stdout.split()
               if changed:

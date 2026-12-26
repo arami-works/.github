@@ -31,3 +31,16 @@
 - **Choice:** `OR` passes when one side is allowed, `AND` when every side is, `AND` binding tighter;
   `X WITH exception` counts as X. An expression the parser cannot read fails, naming it.
 - **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+
+### D5: Fail closed (commit security review)
+
+- **Problem:** the review found three ways to pass without a real check: an unknown lockfile format
+  read as an empty tree, lockfile metadata trusted over what is installed (an npm alias
+  `@aramiworks/x` -> `npm:gpl-pkg` looked exempt), and `npm-shrinkwrap.json`, which npm installs
+  from ahead of `package-lock.json`, was never read.
+- **Choice:** only `lockfileVersion` 2 or 3 with a root `packages` entry is read, else the slot
+  fails; the installed `package.json` wins over the lockfile entry; the exemption needs the path,
+  the lockfile `name` and the installed `name` all under `@aramiworks/`; the slot triggers on and
+  reads `npm-shrinkwrap.json` when it exists. A PR that deletes the lockfile already fails, since
+  `npm ci` refuses to install.
+- **Proposed by:** ai (security review). **Chosen by:** ai. **Impact:** low.

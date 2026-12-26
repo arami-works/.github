@@ -151,6 +151,14 @@ on:
         type: boolean
         required: false
         default: true
+      licenses:
+        description: >-
+          node preset, on pull requests that change `package-lock.json`: fail unless every
+          production package carries a licence on the allow-list in scripts/licenses.py
+          (INF-2631). false turns the slot off.
+        type: boolean
+        required: false
+        default: true
       scripts_ref:
         description: "Ref of arami-works/.github to fetch contract_check.py and templates/gitleaks.toml from (tag, branch or SHA)"
         type: string
@@ -198,6 +206,7 @@ jobs:
           BUILD: ${{ inputs.build_command }}
           WORKDIR: ${{ inputs.working_directory }}
           SCRIPTS_REF: ${{ inputs.scripts_ref }}
+          LICENSES: ${{ inputs.licenses }}
         run: |
           python3 - <<'PY'
           import fnmatch, json, os, shlex, subprocess, sys
@@ -276,6 +285,27 @@ jobs:
                           f' && python3 "$d/scripts/expo_deps.py" check --base {q(e["BASE_SHA"])}'
                       )
                       slots.append({"slot": "expo-deps", "cmd": cmd, "install": install})
+
+          # INF-2631: a PR that changes the lockfile must bring in no production package under a
+          # licence outside the allow-list in scripts/licenses.py (at scripts_ref). It runs after
+          # the install, so a lockfile entry without a licence is read from node_modules.
+          lock_path = os.path.join(wd, "package-lock.json")
+          if (run and preset == "node" and e["EVENT"] == "pull_request"
+                  and e["LICENSES"] == "true" and os.path.exists(lock_path)):
+              changed = subprocess.run(
+                  ["git", "diff", "--name-only", f"{e['BASE_SHA']}...HEAD", "--", lock_path],
+                  check=True, capture_output=True, text=True,
+              ).stdout.split()
+              if changed:
+                  q = shlex.quote
+                  cmd = (
+                      'd="$(mktemp -d "$RUNNER_TEMP/arami-github.XXXXXX")"'
+                      ' && git init -q "$d"'
+                      f' && git -C "$d" fetch -q --depth 1 https://github.com/arami-works/.github {q(e["SCRIPTS_REF"])}'
+                      ' && git -C "$d" checkout -q FETCH_HEAD'
+                      ' && python3 "$d/scripts/licenses.py" check'
+                  )
+                  slots.append({"slot": "licenses", "cmd": cmd, "install": install})
           print("slots:", [s["slot"] for s in slots])
           with open(e["GITHUB_OUTPUT"], "a") as out:
               out.write(f"slots={json.dumps(slots)}\n")

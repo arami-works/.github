@@ -1272,6 +1272,8 @@ class SentryTest(unittest.TestCase):
         "doppler",
         "run",
         "--",
+        "env",
+        "SENTRY_URL=https://sentry.io/",
         "npx",
         "--yes",
         "@sentry/expo-upload-sourcemaps",

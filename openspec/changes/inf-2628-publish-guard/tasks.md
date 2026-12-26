@@ -4,6 +4,7 @@
 - [x] 1.2 `changeset-version.yml` fetches it at `scripts-ref` and wraps `publish`
 - [x] 1.3 End-to-end run with a fake npm: a staged version that goes live passes and is tagged; one that never does stays red
 - [x] 1.4 CLAUDE.md row and changeset
+- [x] 1.5 Require npm's `gitHead` to be the released commit (D5, security review)
 
 ## 2. Release
 

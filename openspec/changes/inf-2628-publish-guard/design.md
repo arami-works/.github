@@ -38,3 +38,18 @@ events from that file to push tags and create releases; a non-zero exit fails th
   else `vX.Y.Z`) unless it exists, and append a `git-tag` event to `CHANGESETS_OUTPUT`, so the
   action pushes it and creates the release like any other.
 - **Proposed by:** ai. **Chosen by:** ai. **Impact:** low.
+
+### D5: The live version must be built from this commit
+
+- **Problem:** the commit security review noted that "npm shows the version" does not prove this
+  run's code is what npm serves. It was right: npm's `monitoring@0.1.1` has `gitHead` 23edc7d, the
+  Version PR branch's head, not 8250c56, the main commit the Release run published from (and
+  `packages/monitoring/package.json` differs between them). Tagging 8250c56 would have named code
+  npm does not serve.
+- **Options:** A, require `gitHead` to equal `git rev-parse HEAD`; B, compare `dist.integrity` with
+  a local `npm pack`; C, check the provenance attestation's commit.
+- **Choice:** A. It is one field npm records for every git-based publish; B needs the build to be
+  byte-reproducible, C needs provenance on every package. A missing `gitHead` fails closed.
+- **Consequence:** the guard turns green only when this commit's own publish was staged (a re-run, or
+  npm staging the PUT it reports as a conflict). Christmas Day's run would have stayed red, correctly.
+- **Proposed by:** ai (security review). **Chosen by:** ai. **Impact:** med.

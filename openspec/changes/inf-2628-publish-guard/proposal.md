@@ -10,10 +10,12 @@ the version's git tag or GitHub release (CI idea #7, option B).
 - New `scripts/publish_guard.py` wraps the publish command in `changeset-version.yml`. When every
   package `changeset publish` lists as failed failed with a version npm already holds (E409,
   "previously staged" or "previously published"), it waits up to 10 minutes for npm
-  (`--prefer-online`) to show each version, creates the skipped git tag and records it in
+  (`--prefer-online`) to show each version built from the commit being released (its `gitHead`),
+  creates the skipped git tag and records it in
   `CHANGESETS_OUTPUT`, so `changesets/action` pushes the tag and creates the release, and passes
   with a warning.
-- Any other failure, or a version npm never shows, keeps the run red.
+- Any other failure, a version npm never shows, or one npm built from another commit keeps the run
+  red.
 
 ## Impact
 

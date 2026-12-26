@@ -1,5 +1,11 @@
 # .github
 
+## 2.31.0
+
+### Minor Changes
+
+- [#427](https://github.com/arami-works/.github/pull/427) [`0ac31a6`](https://github.com/arami-works/.github/commit/0ac31a6bc531e86cb934ef958d751699947283ad) Thanks [@cheunjm](https://github.com/cheunjm)! - ci.yml fails a node PR that changes package-lock.json when a production package carries a licence outside the allow-list in scripts/licenses.py (input `licenses`, default true, INF-2631).
+
 ## 2.30.0
 
 ### Minor Changes

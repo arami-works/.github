@@ -64,6 +64,7 @@ from pathlib import Path
 EAS_ENVIRONMENT = {"develop": "preview", "master": "production"}
 FIREBASE_TOOLS = "firebase-tools@15.8.0"
 PLATFORMS = ("android", "ios")
+SENTRY_URL = "https://sentry.io/"
 # Network-only steps that are safe to repeat (OTA publish, Firebase distribute) get this many
 # retries, RETRY_PAUSE_SECONDS apart, so a blip does not throw away a 30-minute build.
 NETWORK_RETRIES = 2
@@ -327,6 +328,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
         if cfg.sentry:
             # `eas update` leaves the exported bundle and its maps in dist/. Like the OTA,
             # a failed upload only warns: stack traces of this update stay minified.
+            # The tool stops unless SENTRY_URL is set too; Doppler has only the org and project
+            # (INF-2626).
             steps.append(
                 Step(
                     "sourcemaps",
@@ -335,6 +338,8 @@ def plan_platform(cfg: Config, eas: dict, platform: str) -> list:
                         "doppler",
                         "run",
                         "--",
+                        "env",
+                        f"SENTRY_URL={SENTRY_URL}",
                         "npx",
                         "--yes",
                         "@sentry/expo-upload-sourcemaps",

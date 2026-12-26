@@ -1,5 +1,13 @@
 # .github
 
+## 2.29.1
+
+### Patch Changes
+
+- [#420](https://github.com/arami-works/.github/pull/420) [`e3685e4`](https://github.com/arami-works/.github/commit/e3685e463f67f68661bfd61fa9218738384c1c52) Thanks [@cheunjm](https://github.com/cheunjm)! - The `PR` caller template runs `dependabot-automerge.yml` as job `automerge`, so every app's Dependabot PRs merge once the required checks pass (INF-2614).
+
+- [#423](https://github.com/arami-works/.github/pull/423) [`6429899`](https://github.com/arami-works/.github/commit/6429899720e10ece3a8b0f56191d271ad4dfacb6) Thanks [@cheunjm](https://github.com/cheunjm)! - Set `SENTRY_URL` for the source map upload after an over-the-air update: without it the upload tool stopped in every app, so Sentry errors from updates stayed minified (INF-2626).
+
 ## 2.29.0
 
 ### Minor Changes

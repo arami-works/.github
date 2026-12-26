@@ -167,6 +167,20 @@ jobs:
           # Validates the path and exports APP_JSON and VERSION_SCRIPT to later steps.
           bash "$dir/scripts/version_prepare.sh"
 
+      - name: Fetch publish guard
+        if: ${{ inputs.publish != '' }}
+        env:
+          SCRIPTS_REF: ${{ inputs.scripts-ref }}
+        run: |
+          # scripts/publish_guard.py runs the publish command and turns a release npm already
+          # holds (E409, staged or published) green once npm shows it, tagging it (INF-2628).
+          # Fetched at `scripts-ref` under RUNNER_TEMP so `git add .` never commits it.
+          dir="$(mktemp -d "$RUNNER_TEMP/cheunjm-github.XXXXXX")"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/arami-works/.github "$SCRIPTS_REF"
+          git -C "$dir" checkout -q FETCH_HEAD
+          echo "PUBLISH_GUARD=$dir/scripts/publish_guard.py" >> "$GITHUB_ENV"
+
       - name: Upgrade npm for trusted publishing
         if: ${{ inputs.trusted-publishing }}
         # OIDC publishing needs npm >= 11.5.1; Node 22 ships npm 10.
@@ -215,7 +229,7 @@ jobs:
           github-token: ${{ steps.app-token.outputs.token }}
           push-with-git-cli: true
           version-script: ${{ inputs.app-json != '' && format('bash {0}', env.VERSION_SCRIPT) || 'npx changeset version' }}
-          publish-script: ${{ inputs.publish != '' && inputs.publish || (inputs.tag && 'npx changeset git-tag' || '') }}
+          publish-script: ${{ inputs.publish != '' && format('python3 {0} -- {1}', env.PUBLISH_GUARD, inputs.publish) || (inputs.tag && 'npx changeset git-tag' || '') }}
           pr-title: ${{ inputs.title }}
           commit-message: ${{ inputs.title }}
           create-github-releases: ${{ inputs.create-github-releases }}

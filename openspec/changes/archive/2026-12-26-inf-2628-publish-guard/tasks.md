@@ -8,6 +8,6 @@
 
 ## 2. Release
 
-- [ ] 2.1 Merge, release `.github` (Version PR), confirm `v2` carries the guard
-- [ ] 2.2 Next foundation or design release passes through the guard (log shows the command run under `publish_guard.py`)
-- [ ] 2.3 Archive this change
+- [x] 2.1 Merge, release `.github` (Version PR), confirm `v2` carries the guard
+- [x] 2.2 Next foundation or design release passes through the guard (log shows the command run under `publish_guard.py`): foundation run 51942256336
+- [x] 2.3 Archive this change

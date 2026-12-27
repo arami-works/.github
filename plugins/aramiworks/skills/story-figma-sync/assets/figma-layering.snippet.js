@@ -2,8 +2,10 @@
 // returned JSON as figma-layering.json next to package.json. For every Organisms/* and Templates/* set it records what
 // sits inside its variants (summed over variants), without entering instances: instance counts by component (set) name, raw node counts by type,
 // and frames that are not bare layout frames (in templates, a side border and the screen background still count as
-// bare, D227). Slots are layout: their contents are scanned, including the content the organism puts into the slots of
-// an instance it holds (an instance's own internals are skipped). figma-layering.test.ts applies the rule to these facts.
+// bare, D227). Slots are layout: their contents are scanned, including the content an organism puts into the slots of
+// an instance it holds (an instance's own internals are skipped). A template's content in an organism's slot is that
+// organism's part, such as ListSection rows, so it is not scanned (INF-2524 D248). figma-layering.test.ts applies the
+// rule to these facts.
 const VISIBLE = (paints) => Array.isArray(paints) && paints.some((p) => p.visible !== false);
 function bare(frame) {
   return (
@@ -73,7 +75,8 @@ async function scan(root, isTemplate) {
       const owner = main && main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
       const name = owner ? owner.name : "(missing component)";
       instances[name] = (instances[name] || 0) + 1;
-      for (const slot of instanceSlots(node)) stack.push(...slot.children);
+      // A template's content in an organism's slot is the organism's own part (D248).
+      if (!isTemplate) for (const slot of instanceSlots(node)) stack.push(...slot.children);
     } else if (node.type === "SLOT") {
       stack.push(...node.children);
     } else if (node.type === "FRAME") {

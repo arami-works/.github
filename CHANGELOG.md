@@ -1,5 +1,11 @@
 # .github
 
+## 2.31.1
+
+### Patch Changes
+
+- [#430](https://github.com/arami-works/.github/pull/430) [`1a5b6e7`](https://github.com/arami-works/.github/commit/1a5b6e72cef9bbeced04a2bf9af6f926825ab20a) Thanks [@cheunjm](https://github.com/cheunjm)! - The app PR caller cancels superseded `db`, `stories` and `ota` runs when a newer push lands, like `ci` already does.
+
 ## 2.31.0
 
 ### Minor Changes

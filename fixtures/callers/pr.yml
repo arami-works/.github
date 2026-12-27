@@ -13,6 +13,8 @@
 #   decisions   decision-log dispatch when a feat/ or fix/ PR merges (D4)
 #   automerge   Dependabot PRs: auto-merge once the required checks pass, majors included (INF-2614)
 #
+# ci, db, stories and ota each cancel the run a newer push to the PR supersedes (INF-2643).
+#
 # Every check here is required: the repo's `extra_checks` list `e2e / check`, `db / supabase`,
 # `stories / vitest` and `ota / fingerprint`.
 name: PR
@@ -42,12 +44,18 @@ jobs:
 
   db:
     if: github.event.action != 'closed'
+    concurrency:
+      group: db-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: arami-works/.github/.github/workflows/db.yml@v2
 
   stories:
     if: github.event.action != 'closed'
+    concurrency:
+      group: stories-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: arami-works/.github/.github/workflows/stories.yml@v2
@@ -56,6 +64,9 @@ jobs:
   # it must not change the native side. Check: ota / fingerprint.
   ota:
     if: github.event.action != 'closed'
+    concurrency:
+      group: ota-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: arami-works/.github/.github/workflows/ota-check.yml@v2

@@ -4,7 +4,7 @@
 // and frames that are not bare layout frames (in templates, a side border and the screen background still count as
 // bare, D227). Slots are layout: their contents are scanned, including the content an organism puts into the slots of
 // an instance it holds (an instance's own internals are skipped). A template's content in an organism's slot is that
-// organism's part, such as ListSection rows, so it is not scanned (INF-2524 D245). figma-layering.test.ts applies the
+// organism's part, such as ListSection rows, so it is not scanned (INF-2524 D248). figma-layering.test.ts applies the
 // rule to these facts.
 const VISIBLE = (paints) => Array.isArray(paints) && paints.some((p) => p.visible !== false);
 function bare(frame) {
@@ -75,7 +75,7 @@ async function scan(root, isTemplate) {
       const owner = main && main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : main;
       const name = owner ? owner.name : "(missing component)";
       instances[name] = (instances[name] || 0) + 1;
-      // A template's content in an organism's slot is the organism's own part (D245).
+      // A template's content in an organism's slot is the organism's own part (D248).
       if (!isTemplate) for (const slot of instanceSlots(node)) stack.push(...slot.children);
     } else if (node.type === "SLOT") {
       stack.push(...node.children);

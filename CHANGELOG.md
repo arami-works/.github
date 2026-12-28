@@ -1,5 +1,15 @@
 # .github
 
+## 2.31.2
+
+### Patch Changes
+
+- [#434](https://github.com/arami-works/.github/pull/434) [`c28efc5`](https://github.com/arami-works/.github/commit/c28efc5b2954f0e3a54809714ca3885a6f22b5bd) Thanks [@cheunjm](https://github.com/cheunjm)! - story-figma-sync: the layering snippet cites the slot-parts rule as INF-2524 D249, its new number after a collision.
+
+- [#432](https://github.com/arami-works/.github/pull/432) [`3388e8f`](https://github.com/arami-works/.github/commit/3388e8f061b2ba0c2fc7a00e966bfea49768ebef) Thanks [@cheunjm](https://github.com/cheunjm)! - story-figma-sync: the layering snippet no longer counts content a template puts into an organism's slot, such as ListSection rows, as the template's own (INF-2524 D248).
+
+- [#435](https://github.com/arami-works/.github/pull/435) [`1323f0b`](https://github.com/arami-works/.github/commit/1323f0bfd68d0a2c7fc7a14ac70a4a70ec218b7a) Thanks [@cheunjm](https://github.com/cheunjm)! - Cap the build step of `cd / build / ios` and `cd / build / android` at 60 minutes, so a hung build frees its Mac Studio slot.
+
 ## 2.31.1
 
 ### Patch Changes

@@ -970,6 +970,9 @@ jobs:
 
       - name: App step
         id: run
+        # A hung build (an open() stuck on the Studio's SSD) frees its Studio slot after this, not
+        # after the job's 180 minutes, which also cover the wait for a slot. Normal: 9-41 min.
+        timeout-minutes: 60
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}

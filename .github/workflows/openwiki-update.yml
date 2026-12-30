@@ -401,7 +401,7 @@ jobs:
       - name: Create OpenWiki pull request
         id: create-pr
         if: ${{ needs.generate.outputs.outcome == 'success' }}
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ inputs.use_app && steps.app.outputs.token || github.token }}
           add-paths: ${{ steps.paths.outputs.list }}
